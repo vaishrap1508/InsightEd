@@ -1,0 +1,102 @@
+/**
+ * Student Domain Types for InsightED
+ * Matches the FastAPI database models and API schemas.
+ */
+
+export interface StudentProfile {
+  id: string;
+  name: string;
+  rollNo: string;
+  branch: string;
+  year: number;
+  semester: number;
+  section: string;
+  email: string;
+  mentorName: string;
+  avatarUrl: string;
+  isOnline: boolean;
+}
+
+export interface AcademicSummary {
+  cgpa: number;
+  attendancePercent: number;
+  activeBacklogs: number;
+  creditsEarned: number;
+  totalCredits: number;
+  assignmentsSubmitted: number;
+  assignmentsPending: number;
+  certificationsCount: number;
+  weeklyStudyHours: number;
+}
+
+export interface HeaderStats {
+  classesToday: number;
+  assignmentsDue: number;
+  daysToNextExam: number | string;
+}
+
+export interface AttendanceSplit {
+  theoryPercent: number;
+  labPercent: number;
+}
+
+export interface WeeklyActivity {
+  percent: number;
+  changeFromLastWeek: string;
+}
+
+export type CalendarEventType =
+  | "class"
+  | "assignment"
+  | "exam"
+  | "placement"
+  | "event";
+
+export interface CalendarEvent {
+  id: string;
+  date: string; // ISO date format "YYYY-MM-DD" (e.g., "2026-11-10")
+  time: string; // e.g. "09:30 AM" or "14:00"
+  title: string;
+  type: CalendarEventType;
+  subjectOrSource: string;
+  done: boolean;
+}
+
+export type InsightType = "academic" | "career" | "attendance";
+
+export interface Insight {
+  id: string;
+  type: InsightType;
+  tag: string;
+  title: string;
+  message: string;
+  metric: string;
+  module: string;
+}
+
+export interface SubjectCourse {
+  code: string;
+  name: string;
+  credits: number;
+  facultyName: string;
+  attendancePercent: number;
+  attendedClasses: number;
+  totalClasses: number;
+  currentInternalMarks: number;
+  maxInternalMarks: number;
+}
+
+/**
+ * Composite payload returned by GET /api/v1/dashboard/summary
+ */
+export interface DashboardSummaryResponse {
+  profile: StudentProfile;
+  academic: AcademicSummary;
+  headerStats: HeaderStats;
+  attendanceSplit: AttendanceSplit;
+  weeklyActivity: WeeklyActivity;
+  calendarEvents: CalendarEvent[];
+  insights: Insight[];
+  subjects?: SubjectCourse[];
+}
+

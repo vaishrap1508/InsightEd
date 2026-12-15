@@ -1,0 +1,12 @@
+node_modules/
+.next/
+backend/venv/
+backend/insighted.db
+backend/.env
+**/__pycache__/
+ml/data/
+.env
+.env.local
+.env*.local
+*.db
+.DS_Store

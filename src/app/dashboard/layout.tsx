@@ -1,0 +1,193 @@
+"use client";
+
+import React from "react";
+import { RemindersProvider, useReminders } from "@/context/RemindersContext";
+import { DashboardUIProvider, useDashboardUI } from "@/context/DashboardUIContext";
+import { SidebarNav } from "@/components/SidebarNav";
+import { HeaderBar } from "@/components/HeaderBar";
+import { ProfileModal } from "@/components/ProfileModal";
+import { CreateReminderModal } from "@/components/CreateReminderModal";
+import { ToastNotification } from "@/components/ToastNotification";
+import { RouteScrollToTop } from "@/components/RouteScrollToTop";
+import MobileBottomNav from "@/components/MobileBottomNav";
+
+function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
+  const {
+    isSidebarExpanded,
+    setIsSidebarExpanded,
+    isProfileOpen,
+    setIsProfileOpen,
+    isModalOpen,
+    setIsModalOpen,
+    isLightMode,
+    setIsLightMode,
+    is3DMode,
+    setIs3DMode,
+    dashboardData,
+    activeTab,
+  } = useDashboardUI();
+
+  const { stats } = useReminders();
+  const firstName = dashboardData.profile.name.split(" ")[0] || "Student";
+
+  const getHeaderInfo = () => {
+    switch (activeTab) {
+      case "academic":
+        return {
+          title: "Academic Intelligence",
+          subtitle: "Subject analytics, attendance safe bunks & What-If CGPA simulator",
+        };
+      case "performance":
+        return {
+          title: "Performance & Skill Radar",
+          subtitle: "Multi-axis competency telemetry & industry benchmark gaps",
+        };
+      case "career":
+        return {
+          title: "Career & Placement Hub",
+          subtitle: "Real-time ATS resume diagnostic & dream company eligibility",
+        };
+      case "knowledge":
+        return {
+          title: "Knowledge Hub",
+          subtitle: "Curated library materials, verified lecture notes & active book loans",
+        };
+      case "ai-advisor":
+        return {
+          title: "AI Advisor Suite",
+          subtitle: "Autonomous student copilot & specialized career mentors",
+        };
+      case "services":
+        return {
+          title: "Student Services & Campus Living",
+          subtitle: "Fee settlements, hostel allocations, transit GPS & leave out-passes",
+        };
+      case "campus":
+        return {
+          title: "Campus Life & Events",
+          subtitle: "Live announcements, hackathons, technical clubs & placement drives",
+        };
+      case "settings":
+        return {
+          title: "Platform Settings",
+          subtitle: "Career target calibration & notification alerts",
+        };
+      case "dashboard":
+      default:
+        return {
+          title: "My Dashboard",
+          subtitle: `Welcome back, ${firstName}!`,
+        };
+    }
+  };
+
+  const headerInfo = getHeaderInfo();
+
+  return (
+    <div
+      className={`min-h-screen flex items-center justify-center p-2 sm:p-4 lg:p-8 ${
+        isLightMode
+          ? "theme-light bg-[#D2DDD4] text-[#010101]"
+          : "bg-[#090A0E] text-white"
+      }`}
+    >
+      <RouteScrollToTop />
+      {/* Perspective Container for 3D Motion Exploration */}
+      <div
+        className={`w-full max-w-[1640px] ${
+          is3DMode ? "perspective-container py-8" : ""
+        }`}
+      >
+        <div
+          className={`relative overflow-visible rounded-[36px] shadow-2xl ${
+            is3DMode ? "perspective-board" : ""
+          } ${
+            isLightMode
+              ? "bg-[#F0F4F8] border border-[#A1ACAC]/30 shadow-[0_30px_70px_rgba(35,62,66,0.15)]"
+              : "bg-[#0D0F13] border border-white/[0.08] shadow-[0_30px_90px_rgba(0,0,0,0.8)]"
+          }`}
+        >
+          {/* Main App Container */}
+          <div className="relative flex flex-col md:flex-row min-h-[920px]">
+            {/* Left Nav Dock with Student Profile Button - Lives permanently in layout */}
+            <div className="hidden md:block">
+              <SidebarNav
+                activeTab={activeTab}
+                isExpanded={isSidebarExpanded}
+                setIsExpanded={setIsSidebarExpanded}
+                onOpenProfile={() => setIsProfileOpen(true)}
+                isLightMode={isLightMode}
+                profile={dashboardData.profile}
+              />
+            </div>
+
+            {/* Dashboard Workspace */}
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 p-6 lg:p-8 pb-24 md:pb-0 flex flex-col justify-start overflow-x-hidden min-w-0 focus:outline-none"
+            >
+              {/* Header Bar */}
+              <HeaderBar
+                title={headerInfo.title}
+                subtitle={headerInfo.subtitle}
+                stats={{
+                  classesToday: stats.classesToday,
+                  assignmentsDue: stats.assignmentsDue,
+                  daysToNextExam: stats.daysToNextExam,
+                }}
+                is3DMode={is3DMode}
+                setIs3DMode={setIs3DMode}
+                isLightMode={isLightMode}
+                setIsLightMode={setIsLightMode}
+                onAddReminder={() => setIsModalOpen(true)}
+                showActions={activeTab === "dashboard"}
+              />
+
+              {/* Dynamic Module Content */}
+              <div className="flex-1 min-w-0 w-full mt-2">
+                {children}
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
+
+      {/* Shared Modals and Toast */}
+      <ProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
+        isLightMode={isLightMode}
+        profile={dashboardData.profile}
+        academic={dashboardData.academic}
+      />
+
+      <CreateReminderModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        subjects={dashboardData.subjects}
+        defaultDate="2026-11-10"
+        isLightMode={isLightMode}
+      />
+
+      <ToastNotification />
+
+      <MobileBottomNav />
+    </div>
+  );
+}
+
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <RemindersProvider>
+      <DashboardUIProvider>
+        <DashboardLayoutShell>{children}</DashboardLayoutShell>
+      </DashboardUIProvider>
+    </RemindersProvider>
+  );
+}
+

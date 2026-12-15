@@ -1,0 +1,480 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  GraduationCap,
+  TrendingUp,
+  AlertTriangle,
+  CheckCircle2,
+  Sparkles,
+  Sliders,
+  ChevronDown,
+  BookOpen,
+  Calendar,
+} from "lucide-react";
+
+interface SubjectCourse {
+  code: string;
+  name: string;
+  credits: number;
+  currentGrade: string; // O, A+, A, B+, B
+  gradePoint: number;   // 10, 9, 8, 7, 6
+  attendancePercent: number;
+  attendedClasses: number;
+  totalClasses: number;
+  safeBunkCount: number;
+  syllabusCovered: number;
+}
+
+const initialSubjects: SubjectCourse[] = [
+  {
+    code: "CS601",
+    name: "Distributed Systems & Cloud Computing",
+    credits: 4,
+    currentGrade: "A+",
+    gradePoint: 9,
+    attendancePercent: 88,
+    attendedClasses: 35,
+    totalClasses: 40,
+    safeBunkCount: 5,
+    syllabusCovered: 82,
+  },
+  {
+    code: "CS602",
+    name: "Compiler Design & Lexical Analysis",
+    credits: 4,
+    currentGrade: "A",
+    gradePoint: 8,
+    attendancePercent: 78,
+    attendedClasses: 31,
+    totalClasses: 40,
+    safeBunkCount: 1,
+    syllabusCovered: 75,
+  },
+  {
+    code: "CS603",
+    name: "Machine Learning & Neural Networks",
+    credits: 4,
+    currentGrade: "O",
+    gradePoint: 10,
+    attendancePercent: 94,
+    attendedClasses: 38,
+    totalClasses: 40,
+    safeBunkCount: 8,
+    syllabusCovered: 90,
+  },
+  {
+    code: "CS604",
+    name: "Computer Networks & Protocol Architectures",
+    credits: 3,
+    currentGrade: "A+",
+    gradePoint: 9,
+    attendancePercent: 85,
+    attendedClasses: 28,
+    totalClasses: 33,
+    safeBunkCount: 3,
+    syllabusCovered: 80,
+  },
+  {
+    code: "CS605",
+    name: "Software Engineering & Microservices",
+    credits: 3,
+    currentGrade: "A+",
+    gradePoint: 9,
+    attendancePercent: 92,
+    attendedClasses: 30,
+    totalClasses: 33,
+    safeBunkCount: 6,
+    syllabusCovered: 88,
+  },
+];
+
+interface AcademicIntelligenceViewProps {
+  isLightMode: boolean;
+}
+
+export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> = ({
+  isLightMode,
+}) => {
+  const [subjects, setSubjects] = useState<SubjectCourse[]>(initialSubjects);
+  const [selectedSemester, setSelectedSemester] = useState("Semester 6 (Current)");
+
+  // Prior cumulative CGPA from Sem 1 to 5
+  const priorCompletedCredits = 100;
+  const priorCumulativeCGPA = 8.86;
+
+  // Calculate live dynamic projected SGPA & CGPA based on slider adjustments
+  const currentSemesterCredits = subjects.reduce((acc, s) => acc + s.credits, 0);
+  const currentSemesterPoints = subjects.reduce(
+    (acc, s) => acc + s.gradePoint * s.credits,
+    0
+  );
+  const projectedSGPA = (currentSemesterPoints / currentSemesterCredits).toFixed(2);
+
+  const projectedCGPA = (
+    (priorCumulativeCGPA * priorCompletedCredits +
+      Number(projectedSGPA) * currentSemesterCredits) /
+    (priorCompletedCredits + currentSemesterCredits)
+  ).toFixed(2);
+
+  const handleGradePointChange = (code: string, newPoint: number) => {
+    const gradeLetterMap: { [key: number]: string } = {
+      10: "O (Outstanding)",
+      9: "A+ (Excellent)",
+      8: "A (Very Good)",
+      7: "B+ (Good)",
+      6: "B (Above Average)",
+    };
+
+    setSubjects((prev) =>
+      prev.map((s) =>
+        s.code === code
+          ? {
+              ...s,
+              gradePoint: newPoint,
+              currentGrade: gradeLetterMap[newPoint] || `${newPoint}`,
+            }
+          : s
+      )
+    );
+  };
+
+  const overallAttendance = Math.round(
+    (subjects.reduce((sum, s) => sum + s.attendedClasses, 0) /
+      subjects.reduce((sum, s) => sum + s.totalClasses, 0)) *
+      100
+  );
+
+  return (
+    <div className="flex flex-col gap-6 mt-6 animate-fade-in">
+      {/* Top Banner & Telemetry Bar */}
+      <div
+        className={`rounded-[28px] p-6 lg:p-8 border shadow-card-dark transition-colors duration-300 ${
+          isLightMode
+            ? "bg-white border-[#E1E8E6]"
+            : "bg-[#14161C] border-white/[0.07]"
+        }`}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-white/[0.06]">
+          <div>
+            <h2
+              className={`text-2xl lg:text-3xl font-extrabold tracking-tight ${
+                isLightMode ? "text-[#010101]" : "text-white"
+              }`}
+            >
+              CGPA Predictive Sandbox
+            </h2>
+            <p
+              className={`text-sm font-medium mt-1 ${
+                isLightMode ? "text-[#5E6161]" : "text-zinc-400"
+              }`}
+            >
+              Simulate midterm grades, monitor safe bunk attendance limits, and track semester trajectories.
+            </p>
+          </div>
+
+          {/* Semester Selector Pill */}
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex items-center gap-2 px-4 py-2 rounded-2xl border ${
+                isLightMode
+                  ? "bg-black/[0.04] border-black/[0.08] text-black"
+                  : "bg-white/[0.05] border-white/[0.08] text-white"
+              }`}
+            >
+              <Calendar className="w-4 h-4 text-[#D2F800]" />
+              <span className="text-xs font-bold">{selectedSemester}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+            </div>
+          </div>
+        </div>
+
+        {/* 4 Hero Score Counters */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-6">
+          <div
+            className={`p-4 rounded-2xl border ${
+              isLightMode
+                ? "bg-[#F7FAF9] border-[#E1E8E6]"
+                : "bg-[#1A1D24] border-white/[0.05]"
+            }`}
+          >
+            <span className="text-xs text-zinc-500 font-medium">Projected SGPA</span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="text-3xl font-extrabold text-[#D2F800] tabular-nums">
+                {projectedSGPA}
+              </span>
+              <span className="text-xs font-bold text-zinc-400">/ 10.0</span>
+            </div>
+            <span className="text-[11px] text-emerald-400 font-semibold mt-1 flex items-center gap-1">
+              <span>+0.28 vs Sem 5</span>
+              <span>↗</span>
+            </span>
+          </div>
+
+          <div
+            className={`p-4 rounded-2xl border ${
+              isLightMode
+                ? "bg-[#F7FAF9] border-[#E1E8E6]"
+                : "bg-[#1A1D24] border-white/[0.05]"
+            }`}
+          >
+            <span className="text-xs text-zinc-500 font-medium">Cumulative CGPA</span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span
+                className={`text-3xl font-extrabold tabular-nums ${
+                  isLightMode ? "text-[#010101]" : "text-white"
+                }`}
+              >
+                {projectedCGPA}
+              </span>
+              <span className="text-xs font-bold text-zinc-400">/ 10.0</span>
+            </div>
+            <span className="text-[11px] text-zinc-400 font-semibold mt-1">
+              Top 4% Branch Rank
+            </span>
+          </div>
+
+          <div
+            className={`p-4 rounded-2xl border ${
+              isLightMode
+                ? "bg-[#F7FAF9] border-[#E1E8E6]"
+                : "bg-[#1A1D24] border-white/[0.05]"
+            }`}
+          >
+            <span className="text-xs text-zinc-500 font-medium">Overall Attendance</span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span
+                className={`text-3xl font-extrabold tabular-nums ${
+                  overallAttendance >= 80 ? "text-emerald-400" : "text-amber-400"
+                }`}
+              >
+                {overallAttendance}%
+              </span>
+              <span className="text-xs font-bold text-zinc-400">&gt;75% Req.</span>
+            </div>
+            <span className="text-[11px] text-zinc-400 font-semibold mt-1">
+              All 5 subjects compliant
+            </span>
+          </div>
+
+          <div
+            className={`p-4 rounded-2xl border ${
+              isLightMode
+                ? "bg-[#F7FAF9] border-[#E1E8E6]"
+                : "bg-[#1A1D24] border-white/[0.05]"
+            }`}
+          >
+            <span className="text-xs text-zinc-500 font-medium">Credits Registered</span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span
+                className={`text-3xl font-extrabold tabular-nums ${
+                  isLightMode ? "text-[#010101]" : "text-white"
+                }`}
+              >
+                {currentSemesterCredits}
+              </span>
+              <span className="text-xs font-bold text-zinc-400">Credits</span>
+            </div>
+            <span className="text-[11px] text-[#D2F800] font-semibold mt-1">
+              118 Total Completed
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Grid: Interactive What-If Simulator + Attendance Risk Matrix */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column (8 cols): Interactive Grade Simulator */}
+        <div
+          className={`lg:col-span-8 rounded-[28px] p-6 lg:p-8 border shadow-card-dark ${
+            isLightMode
+              ? "bg-white border-[#E1E8E6]"
+              : "bg-[#14161C] border-white/[0.07]"
+          }`}
+        >
+          <div className="flex items-center justify-between pb-5 border-b border-white/[0.06]">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-[#D2F800]/10 flex items-center justify-center text-[#D2F800]">
+                <Sliders className="w-4 h-4" />
+              </div>
+              <div>
+                <h3
+                  className={`text-base font-bold tracking-tight ${
+                    isLightMode ? "text-[#010101]" : "text-white"
+                  }`}
+                >
+                  Interactive &quot;What-If&quot; Grade Simulator
+                </h3>
+                <span className="text-xs text-zinc-500">
+                  Drag grade point sliders to calculate live impact on your final SGPA
+                </span>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-[#D2F800] bg-[#D2F800]/10 px-3 py-1 rounded-full">
+              Live Recalculation
+            </span>
+          </div>
+
+          {/* Subject Rows with Sliders */}
+          <div className="flex flex-col gap-4 mt-5">
+            {subjects.map((sub) => (
+              <div
+                key={sub.code}
+                className={`p-4 rounded-2xl border transition-all ${
+                  isLightMode
+                    ? "bg-[#F7FAF9] border-[#E1E8E6] hover:border-[#233E42]/30"
+                    : "bg-[#1A1D24] border-white/[0.05] hover:border-white/[0.12]"
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-zinc-400 px-2 py-0.5 rounded bg-black/20">
+                      {sub.code}
+                    </span>
+                    <span
+                      className={`text-sm font-bold tracking-tight ${
+                        isLightMode ? "text-[#010101]" : "text-white"
+                      }`}
+                    >
+                      {sub.name}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs text-zinc-400 font-medium">
+                      {sub.credits} Credits
+                    </span>
+                    <span className="text-xs font-bold text-[#D2F800] bg-[#D2F800]/15 px-2.5 py-0.5 rounded-lg">
+                      Point: {sub.gradePoint} / 10
+                    </span>
+                  </div>
+                </div>
+
+                {/* Slider bar */}
+                <div className="flex items-center gap-4 mt-3">
+                  <span className="text-xs font-semibold text-zinc-500">6 (B)</span>
+                  <input
+                    type="range"
+                    min="6"
+                    max="10"
+                    step="1"
+                    value={sub.gradePoint}
+                    onChange={(e) =>
+                      handleGradePointChange(sub.code, Number(e.target.value))
+                    }
+                    className="flex-1 accent-[#D2F800] h-2 bg-zinc-700 rounded-lg cursor-pointer"
+                  />
+                  <span className="text-xs font-bold text-[#D2F800]">10 (O)</span>
+                </div>
+
+                {/* Micro syllabus progress */}
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 mt-3 pt-2 border-t border-white/[0.04]">
+                  <span>Syllabus covered: {sub.syllabusCovered}%</span>
+                  <span>Predicted End-Sem: 88-92/100</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Column (4 cols): Safe Bunk Attendance Matrix */}
+        <div
+          className={`lg:col-span-4 rounded-[28px] p-6 lg:p-8 border shadow-card-dark flex flex-col justify-between ${
+            isLightMode
+              ? "bg-white border-[#E1E8E6]"
+              : "bg-[#14161C] border-white/[0.07]"
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between pb-4 border-b border-white/[0.06]">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3
+                    className={`text-base font-bold tracking-tight ${
+                      isLightMode ? "text-[#010101]" : "text-white"
+                    }`}
+                  >
+                    Attendance & Safe Bunk
+                  </h3>
+                  <span className="text-xs text-zinc-500">
+                    Calculated against 75% limit
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* List of subjects attendance */}
+            <div className="flex flex-col gap-3.5 mt-5">
+              {subjects.map((sub) => {
+                const isWarning = sub.safeBunkCount <= 1;
+                return (
+                  <div
+                    key={sub.code}
+                    className={`p-3.5 rounded-2xl border ${
+                      isLightMode
+                        ? "bg-[#F7FAF9] border-[#E1E8E6]"
+                        : "bg-[#1A1D24] border-white/[0.05]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-xs font-bold truncate max-w-[170px] ${
+                          isLightMode ? "text-[#010101]" : "text-white"
+                        }`}
+                      >
+                        {sub.name}
+                      </span>
+                      <span
+                        className={`text-xs font-bold tabular-nums ${
+                          sub.attendancePercent >= 85
+                            ? "text-emerald-400"
+                            : sub.attendancePercent >= 75
+                            ? "text-amber-400"
+                            : "text-rose-400"
+                        }`}
+                      >
+                        {sub.attendancePercent}%
+                      </span>
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div className="w-full h-1.5 bg-zinc-800 rounded-full mt-2 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          sub.attendancePercent >= 85
+                            ? "bg-emerald-400"
+                            : "bg-amber-400"
+                        }`}
+                        style={{ width: `${sub.attendancePercent}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] mt-2">
+                      <span className="text-zinc-500">
+                        {sub.attendedClasses}/{sub.totalClasses} classes
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          isWarning
+                            ? "text-amber-400 flex items-center gap-1"
+                            : "text-[#D2F800]"
+                        }`}
+                      >
+                        {isWarning && <AlertTriangle className="w-3 h-3" />}
+                        {sub.safeBunkCount === 0
+                          ? "0 Safe Bunks"
+                          : `${sub.safeBunkCount} Safe Bunks`}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
