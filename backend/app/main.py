@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import models  # noqa: F401
 from .database import Base, engine
-from .routers import auth, calendar, dashboard, predictions, students
+from .routers import auth, calendar, career, dashboard, predictions, students
 from .services.prediction_service import load_models
 
 
@@ -35,6 +35,7 @@ app.include_router(students.router)
 app.include_router(dashboard.router)
 app.include_router(calendar.router)
 app.include_router(predictions.router)
+app.include_router(career.router)
 
 
 @app.get("/api/v1/health")

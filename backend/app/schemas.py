@@ -39,8 +39,16 @@ class StudentMeOut(UserOut):
     credits_earned: int | None = None
     active_backlogs: int | None = None
     weekly_study_hours: float | None = None
+    target_role_id: int | None = None
+    target_role_title: str | None = None
     target_cgpa: float | None = None
     attendance_alert_threshold: int | None = None
     linkedin_url: str | None = None
     github_url: str | None = None
     leetcode_url: str | None = None
+
+
+class StudentSettingsUpdateIn(BaseModel):
+    target_role_id: int | None = None
+    target_cgpa: float | None = Field(default=None, ge=0.0, le=10.0)
+    attendance_alert_threshold: int | None = Field(default=None, ge=50, le=95)

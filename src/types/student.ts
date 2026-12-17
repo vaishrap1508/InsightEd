@@ -108,6 +108,108 @@ export interface RiskPredictionResponse {
   created_at?: string;
 }
 
+export interface ResumeSubScores {
+  keyword_relevance: number;
+  quantified_impact: number;
+  structure_length: number;
+  profile_links: number;
+}
+
+export interface ExtractedSkill {
+  skill_id: number;
+  name: string;
+  proficiency: number;
+  source: string;
+}
+
+export interface ResumeAnalysis {
+  id: number;
+  filename: string;
+  uploaded_at: string | null;
+  ats_score: number;
+  sub_scores: ResumeSubScores;
+  word_count: number;
+  sections_found: number;
+  matched_keywords: string[];
+  missing_keywords: string[];
+  target_role_id: number | null;
+  target_role_title: string | null;
+  target_role_explicit: boolean;
+  extracted_skills: ExtractedSkill[];
+}
+
+export interface LatestResumeResponse {
+  has_resume: boolean;
+  resume: ResumeAnalysis | null;
+}
+
+export interface CareerRoleItem {
+  id: number;
+  title: string;
+  description: string | null;
+  min_cgpa: number | null;
+}
+
+export interface MissingSkillGap {
+  skill_id: number;
+  name: string;
+  weight: number;
+  required_level: number;
+  current_level: number;
+  gap: number;
+}
+
+export interface RecommendedRoleItem {
+  role_id: number;
+  title: string;
+  description: string | null;
+  min_cgpa: number | null;
+  match_score: number;
+  match_pct: number;
+  cosine_similarity: number;
+  coverage: number;
+  missing_skills: MissingSkillGap[];
+}
+
+export interface CareerRecommendationsResponse {
+  has_resume: boolean;
+  has_skills: boolean;
+  target_role: { id: number; title: string; is_explicit: boolean } | null;
+  recommendations: RecommendedRoleItem[];
+}
+
+export interface SkillRadarAxis {
+  skill_id: number;
+  skill: string;
+  current_level: number;
+  required_level: number;
+  weight: number;
+  gap: number;
+}
+
+export interface SkillRadarResponse {
+  has_skills: boolean;
+  has_resume: boolean;
+  target_role: { id: number; title: string; is_explicit: boolean } | null;
+  role_match_pct: number;
+  coverage_pct?: number;
+  axes: SkillRadarAxis[];
+  gaps: SkillRadarAxis[];
+}
+
+export interface StudentSettings {
+  id: number;
+  full_name: string;
+  email: string;
+  role: string;
+  roll_no?: string | null;
+  cgpa?: number | null;
+  target_role_id?: number | null;
+  target_role_title?: string | null;
+  target_cgpa?: number | null;
+  attendance_alert_threshold?: number | null;
+}
+
 /**
  * Composite payload returned by GET /api/v1/dashboard/summary
  */
