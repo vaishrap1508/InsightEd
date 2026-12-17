@@ -8,13 +8,14 @@ import { ArrowLeft, Sparkles, Lock, ArrowRight, ShieldCheck, Mail, User, Graduat
 
 export default function SignupPage() {
   const router = useRouter();
-  const { isLoggedIn, isLoaded, login } = useAuth();
+  const { isLoggedIn, isLoaded, register } = useAuth();
 
-  const [name, setName] = useState("Aarav Sharma");
-  const [rollNo, setRollNo] = useState("23E51A05D9");
-  const [email, setEmail] = useState("aarav.23e51a05d9@college.edu.in");
-  const [password, setPassword] = useState("••••••••••••");
+  const [name, setName] = useState("");
+  const [rollNo, setRollNo] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isLoaded && isLoggedIn) {
@@ -22,13 +23,25 @@ export default function SignupPage() {
     }
   }, [isLoggedIn, isLoaded, router]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setSubmitting(true);
-    login();
-    setTimeout(() => {
+
+    try {
+      await register({
+        full_name: name,
+        roll_no: rollNo,
+        email,
+        password,
+      });
       router.push("/dashboard");
-    }, 250);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to create account. Please try again."
+      );
+      setSubmitting(false);
+    }
   };
 
   // If already logged in, show minimal loader while redirecting
@@ -38,7 +51,7 @@ export default function SignupPage() {
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-[#D2F800] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs text-zinc-400 font-mono tracking-wider">
-            Redirecting to your student dashboard...
+            {isLoaded ? "Redirecting to your student dashboard..." : "Checking session..."}
           </span>
         </div>
       </div>
@@ -109,7 +122,7 @@ export default function SignupPage() {
                     required
                     value={rollNo}
                     onChange={(e) => setRollNo(e.target.value)}
-                    placeholder="23E51A05D9"
+                    placeholder="23E51A0599"
                     className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                   />
                   <GraduationCap className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -127,7 +140,7 @@ export default function SignupPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="aarav.23e51a05d9@college.edu.in"
+                  placeholder="aarav@insighted.demo"
                   className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                 />
                 <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -140,9 +153,10 @@ export default function SignupPage() {
                 <input
                   type="password"
                   required
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder="Min. 8 characters"
                   className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                 />
                 <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -162,6 +176,12 @@ export default function SignupPage() {
               <span>{submitting ? "Initializing OS..." : "Create Account & Launch OS"}</span>
               <ArrowRight className="w-4 h-4 stroke-[2.5]" />
             </button>
+
+            {error && (
+              <p role="alert" className="text-xs font-medium text-rose-400 pt-1 text-center">
+                {error}
+              </p>
+            )}
           </form>
 
           <div className="mt-6 text-center text-xs text-zinc-400">
@@ -180,4 +200,3 @@ export default function SignupPage() {
     </div>
   );
 }
-

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useAuth } from "@/lib/auth";
 import { StudentProfile } from "@/types/student";
 import { CheckCircle2, FileText } from "lucide-react";
 
@@ -9,6 +10,10 @@ interface ProfileCardProps {
 }
 
 export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
+  const { user } = useAuth();
+  const displayName = user?.full_name || profile.name;
+  const displayRoll = user?.roll_no || profile.rollNo;
+  const displayEmail = user?.email || profile.email;
   return (
     <div className="relative overflow-hidden rounded-[28px] bg-[#14161C] border border-white/[0.07] p-6 shadow-card-dark transition-all duration-300 hover:border-white/[0.12]">
       {/* Subtle background ambient sheen */}
@@ -22,7 +27,7 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={profile.avatarUrl}
-              alt={profile.name}
+              alt={displayName}
               className="w-full h-full object-cover"
             />
           </div>
@@ -37,7 +42,7 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5">
             <h2 className="text-lg font-bold text-white tracking-tight">
-              {profile.name}
+              {displayName}
             </h2>
             <span className="w-1.5 h-1.5 rounded-full bg-[#D2F800]" />
           </div>
@@ -52,7 +57,7 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
         <div className="flex flex-col gap-0.5">
           <span className="text-zinc-500 font-medium">Roll No</span>
           <span className="text-zinc-200 font-semibold font-mono tracking-wide truncate">
-            {profile.rollNo}
+            {displayRoll}
           </span>
         </div>
 
@@ -66,7 +71,7 @@ export const ProfileCard: React.FC<ProfileCardProps> = ({ profile }) => {
         <div className="flex flex-col gap-0.5">
           <span className="text-zinc-500 font-medium">Email</span>
           <span className="text-zinc-200 font-semibold truncate hover:text-white transition-colors">
-            {profile.email}
+            {displayEmail}
           </span>
         </div>
 

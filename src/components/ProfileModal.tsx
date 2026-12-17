@@ -1,8 +1,7 @@
 "use client";
 
 import React from "react";
-import { useRouter } from "next/navigation";
-import { setUserLoggedIn } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 import { StudentProfile, AcademicSummary } from "@/types/student";
 import {
   X,
@@ -33,19 +32,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   profile,
   academic,
 }) => {
-  const router = useRouter();
+  const { user, logout } = useAuth();
 
   if (!isOpen) return null;
 
   const handleSignOut = () => {
-    setUserLoggedIn(false);
     onClose();
-    router.push("/");
+    logout();
   };
 
-  const studentName = profile?.name || "Aarav Sharma";
-  const studentEmail = profile?.email || "aarav.23e51a05d9@college.edu.in";
-  const studentRoll = profile?.rollNo || "23E51A05D9";
+  const studentName = user?.full_name || profile?.name || "Aarav Sharma";
+  const studentEmail = user?.email || profile?.email || "aarav.23e51a05d9@college.edu.in";
+  const studentRoll = user?.roll_no || profile?.rollNo || "23E51A05D9";
   const studentSection = profile?.section || "C";
   const studentBranch = profile?.branch || "Computer Science & Engineering";
   const studentYear = profile?.year || 4;

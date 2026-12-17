@@ -10,6 +10,7 @@ import { CreateReminderModal } from "@/components/CreateReminderModal";
 import { ToastNotification } from "@/components/ToastNotification";
 import { RouteScrollToTop } from "@/components/RouteScrollToTop";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import { useAuth } from "@/lib/auth";
 
 function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   const {
@@ -27,8 +28,21 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
     activeTab,
   } = useDashboardUI();
 
+  const { user } = useAuth();
   const { stats } = useReminders();
-  const firstName = dashboardData.profile.name.split(" ")[0] || "Student";
+  const effectiveProfile = React.useMemo(
+    () =>
+      user
+        ? {
+            ...dashboardData.profile,
+            name: user.full_name,
+            email: user.email,
+            rollNo: user.roll_no || dashboardData.profile.rollNo,
+          }
+        : dashboardData.profile,
+    [user, dashboardData.profile]
+  );
+  const firstName = effectiveProfile.name.split(" ")[0] || "Student";
 
   const getHeaderInfo = () => {
     switch (activeTab) {
@@ -117,7 +131,7 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
                 setIsExpanded={setIsSidebarExpanded}
                 onOpenProfile={() => setIsProfileOpen(true)}
                 isLightMode={isLightMode}
-                profile={dashboardData.profile}
+                profile={effectiveProfile}
               />
             </div>
 
@@ -158,7 +172,7 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}
         isLightMode={isLightMode}
-        profile={dashboardData.profile}
+        profile={effectiveProfile}
         academic={dashboardData.academic}
       />
 
