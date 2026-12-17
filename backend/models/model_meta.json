@@ -1,0 +1,72 @@
+{
+  "model_version": "rf-v1",
+  "trained_at": "2026-12-17T17:12:20.805340+00:00",
+  "dataset": "student-por.csv",
+  "rows_total": 649,
+  "train_rows": 519,
+  "test_rows": 130,
+  "absences_clip_99th": 21.0,
+  "features": {
+    "risk_full": [
+      "G1",
+      "G2",
+      "absences",
+      "failures",
+      "studytime"
+    ],
+    "risk_early": [
+      "G1",
+      "absences",
+      "failures",
+      "studytime"
+    ],
+    "band": [
+      "G1",
+      "G2",
+      "absences",
+      "failures",
+      "studytime"
+    ]
+  },
+  "metrics": {
+    "risk_full": {
+      "cv_f1_mean": 0.7898,
+      "cv_f1_std": 0.1086,
+      "test_accuracy": 0.8692,
+      "test_precision": 0.5455,
+      "test_recall": 0.9,
+      "test_f1": 0.6792,
+      "test_roc_auc": 0.922,
+      "test_true_positives": 18,
+      "test_actual_positives": 20,
+      "confusion_matrix": {
+        "tn": 95,
+        "fp": 15,
+        "fn": 2,
+        "tp": 18
+      }
+    },
+    "risk_early": {
+      "cv_f1_mean": 0.7028,
+      "cv_f1_std": 0.109,
+      "test_accuracy": 0.8385,
+      "test_precision": 0.4857,
+      "test_recall": 0.85,
+      "test_f1": 0.6182,
+      "test_roc_auc": 0.8977,
+      "test_true_positives": 17,
+      "test_actual_positives": 20,
+      "confusion_matrix": {
+        "tn": 92,
+        "fp": 18,
+        "fn": 3,
+        "tp": 17
+      }
+    },
+    "band": {
+      "cv_accuracy_mean": 0.6976,
+      "test_accuracy": 0.7154,
+      "test_macro_f1": 0.7269
+    }
+  }
+}

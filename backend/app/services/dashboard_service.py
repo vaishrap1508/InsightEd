@@ -7,6 +7,7 @@ from sqlalchemy import extract
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Enrollment, Reminder, ReminderCategory, Student, User
+from .prediction_service import get_or_compute_latest_risk
 
 SUBJECT_FACULTY_MAP: dict[str, str] = {
     "CS701": "Dr. Meenakshi Sundaram",
@@ -355,6 +356,7 @@ def build_rule_based_insights(
     student: Student | None,
     summary: dict[str, Any],
     subjects: list[dict[str, Any]],
+    db: Session | None = None,
 ) -> list[dict[str, Any]]:
     if student is None or not subjects:
         return []
@@ -362,9 +364,49 @@ def build_rule_based_insights(
     insights: list[dict[str, Any]] = []
     threshold = student.attendance_alert_threshold or 75
 
-    # 1. Academic insight from real internal marks & CGPA
+    # 0. ML Risk Prediction as the first item when available
+    if db is not None:
+        risk = get_or_compute_latest_risk(db, student)
+        if risk.get("status") == "ok":
+            level = str(risk["risk_level"]).lower()
+            pct = round(float(risk["risk_probability"]) * 100)
+            band = risk["predicted_grade_band"]
+            reasons = risk.get("top_reasons") or []
+            reason_summary = (
+                "; ".join(r.get("message", "") for r in reasons[:2] if r.get("message"))
+                or "No major risk factors"
+            )
+            insights.append(
+                {
+                    "id": "ins-risk",
+                    "type": "attendance" if level == "high" else "academic",
+                    "tag": f"{level.title()} Risk · Band {band}",
+                    "title": f"ML Risk Forecast: {level.title()} ({pct}%)",
+                    "message": f"Predicted Grade Band {band}. {reason_summary}.",
+                    "metric": f"{pct}% Risk",
+                    "module": "Academic Intelligence",
+                }
+            )
+
+    # 1. Academic insight from real internal marks & computed SGPA/CGPA
     lowest_marks_sub = min(subjects, key=lambda s: s["currentInternalMarks"])
     cgpa = summary["cgpa"]
+    total_cur_credits = sum(s["credits"] for s in subjects)
+    cur_sgpa = (
+        sum(s["credits"] * s.get("gradePoint", 8) for s in subjects) / total_cur_credits
+        if total_cur_credits > 0
+        else cgpa
+    )
+    prior_credits = summary.get("priorCredits", 0)
+    prior_cgpa = summary.get("priorCgpa", cgpa)
+    projected_cgpa = (
+        round((prior_cgpa * prior_credits + cur_sgpa * total_cur_credits) / (prior_credits + total_cur_credits), 2)
+        if (prior_credits + total_cur_credits) > 0
+        else round(cur_sgpa, 2)
+    )
+    cgpa_delta = round(projected_cgpa - cgpa, 2)
+    delta_label = f"{cgpa_delta:+.2f} CGPA" if cgpa_delta != 0 else f"SGPA {cur_sgpa:.2f}"
+
     if lowest_marks_sub["currentInternalMarks"] < 18:
         insights.append(
             {
@@ -382,18 +424,18 @@ def build_rule_based_insights(
             }
         )
     else:
-        projected_target = round(min(10.0, cgpa + 0.11), 2)
         insights.append(
             {
                 "id": "ins-1",
                 "type": "academic",
-                "tag": "SGPA Target",
-                "title": f"CGPA {projected_target:.2f} Projected Trajectory",
+                "tag": "SGPA Trajectory",
+                "title": f"Semester SGPA {cur_sgpa:.2f} · CGPA {projected_cgpa:.2f}",
                 "message": (
-                    f"Scoring 27+ in your upcoming {lowest_marks_sub['name']} internals "
-                    "will lift your semester SGPA and keep you on track for honors standing."
+                    f"Current internal average in {lowest_marks_sub['name']} is "
+                    f"{lowest_marks_sub['currentInternalMarks']}/{lowest_marks_sub['maxInternalMarks']}. "
+                    "Maintaining current performance keeps your cumulative CGPA steady."
                 ),
-                "metric": "+0.11 CGPA",
+                "metric": delta_label,
                 "module": "Academic Intelligence",
             }
         )
@@ -430,7 +472,7 @@ def build_rule_based_insights(
             }
         )
 
-    # 3. Attendance insight from real attendance & safe absences
+    # 3. Attendance insight from real attendance & safe absences (warn at or near 75% floor)
     lowest_att_sub = min(subjects, key=lambda s: s["attendancePercent"])
     safe_bunks = lowest_att_sub["safeBunkCount"]
     att_pct = lowest_att_sub["attendancePercent"]
@@ -442,7 +484,7 @@ def build_rule_based_insights(
             {
                 "id": "ins-3",
                 "type": "attendance",
-                "tag": "Attendance Alert",
+                "tag": "Attendance Warning",
                 "title": f"{lowest_att_sub['name']} Below {threshold}%",
                 "message": (
                     f"Attendance in {lowest_att_sub['name']} is {att_pct}%. "
@@ -452,16 +494,31 @@ def build_rule_based_insights(
                 "module": "Attendance & Safe Bunk",
             }
         )
+    elif att_pct <= max(77.0, float(threshold)) or safe_bunks <= 1:
+        insights.append(
+            {
+                "id": "ins-3",
+                "type": "attendance",
+                "tag": "Attendance Warning",
+                "title": f"{lowest_att_sub['name']} Near 75% Floor ({att_pct}%)",
+                "message": (
+                    f"Your {lowest_att_sub['name']} attendance is {att_pct}% with only "
+                    f"{safe_bunks} safe absence{'s' if safe_bunks != 1 else ''} remaining before falling below 75%."
+                ),
+                "metric": f"{safe_bunks} Safe Bunks",
+                "module": "Attendance & Safe Bunk",
+            }
+        )
     else:
         insights.append(
             {
                 "id": "ins-3",
                 "type": "attendance",
                 "tag": "Attendance Safety",
-                "title": f"{safe_bunks} Safe Lecture Absences Available",
+                "title": f"{safe_bunks} Safe Absences in {lowest_att_sub['name']}",
                 "message": (
-                    f"Your {lowest_att_sub['name']} attendance is at {att_pct}%. "
-                    f"You have a safety cushion of {safe_bunks} lecture absences before hitting the mandatory 75% floor."
+                    f"Your {lowest_att_sub['name']} attendance is {att_pct}%. "
+                    f"You have a safety cushion of {safe_bunks} lecture absences above the mandatory 75% floor."
                 ),
                 "metric": f"{safe_bunks} Safe Bunks",
                 "module": "Attendance & Safe Bunk",

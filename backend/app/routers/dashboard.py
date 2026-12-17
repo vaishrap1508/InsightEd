@@ -36,7 +36,7 @@ def get_dashboard_summary(
     weekly_activity = build_weekly_activity(student, enrollments)
     calendar_events = build_calendar_events(db, current_user)
     subjects = build_subjects_list(enrollments, fallback_mentor=profile["mentorName"])
-    insights = build_rule_based_insights(student, academic, subjects)
+    insights = build_rule_based_insights(student, academic, subjects, db=db)
 
     return {
         "profile": profile,
@@ -107,4 +107,4 @@ def get_insights(
     enrollments = get_student_enrollments(db, student)
     academic = build_academic_summary(student, enrollments)
     subjects = build_subjects_list(enrollments)
-    return build_rule_based_insights(student, academic, subjects)
+    return build_rule_based_insights(student, academic, subjects, db=db)

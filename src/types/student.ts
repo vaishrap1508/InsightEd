@@ -92,6 +92,22 @@ export interface SubjectCourse {
   syllabusCovered?: number;
 }
 
+export interface RiskReason {
+  feature: string;
+  impact: number;
+  message: string;
+}
+
+export interface RiskPredictionResponse {
+  status: "ok" | "insufficient_data";
+  model_version?: string;
+  predicted_grade_band?: string;
+  risk_level?: "low" | "medium" | "high";
+  risk_probability?: number;
+  top_reasons?: RiskReason[];
+  created_at?: string;
+}
+
 /**
  * Composite payload returned by GET /api/v1/dashboard/summary
  */

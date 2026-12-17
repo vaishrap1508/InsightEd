@@ -15,6 +15,7 @@ import {
   CalendarEvent,
   Insight,
   SubjectCourse,
+  RiskPredictionResponse,
 } from "@/types/student";
 
 import {
@@ -238,6 +239,49 @@ export async function getEnrolledSubjects(): Promise<SubjectCourse[]> {
   const response = await authFetch("/academic/subjects", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch enrolled subjects: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+/**
+ * Fetch latest ML risk prediction & SHAP reasons for the authenticated student.
+ */
+export async function getRiskPrediction(): Promise<RiskPredictionResponse> {
+  if (USE_MOCK) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return {
+      status: "ok",
+      model_version: "rf-v1",
+      predicted_grade_band: "A",
+      risk_level: "low",
+      risk_probability: 0.0126,
+      top_reasons: [
+        { feature: "overall", impact: 0.0, message: "No major risk factors" },
+      ],
+      created_at: new Date().toISOString(),
+    };
+  }
+
+  const response = await authFetch("/insights/risk", { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch risk prediction: ${response.statusText}`);
+  }
+  return response.json();
+}
+
+/**
+ * Trigger live recalculation of ML risk prediction (`POST /api/v1/predict`).
+ */
+export async function recalculateRiskPrediction(): Promise<RiskPredictionResponse> {
+  if (USE_MOCK) {
+    return getRiskPrediction();
+  }
+
+  const response = await authFetch("/predict", {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to recalculate risk prediction: ${response.statusText}`);
   }
   return response.json();
 }

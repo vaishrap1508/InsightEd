@@ -7,6 +7,7 @@ import { QuickMetricsGrid } from "@/components/QuickMetricsGrid";
 import { SegmentedArcGauge } from "@/components/SegmentedArcGauge";
 import { DualWorkModelCard } from "@/components/DualWorkModelCard";
 import { CalendarTasksCard } from "@/components/CalendarTasksCard";
+import { PredictedPerformanceCard } from "@/components/PredictedPerformanceCard";
 import { StickyNotesDock } from "@/components/StickyNotesDock";
 
 export default function DashboardOverviewPage() {
@@ -35,6 +36,9 @@ export default function DashboardOverviewPage() {
           />
         </div>
       </div>
+
+      {/* Full-Width ML Risk & Grade Prediction Card */}
+      <PredictedPerformanceCard />
 
       {/* Ambient AI Sticky Notes Dock */}
       <StickyNotesDock insights={dashboardData.insights} />
