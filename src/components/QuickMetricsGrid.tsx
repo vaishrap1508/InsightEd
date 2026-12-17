@@ -85,6 +85,19 @@ export const QuickMetricsGrid: React.FC<QuickMetricsGridProps> = ({
         isHighlighted: m.isHighlighted,
       }));
 
+  const hasNoData = summary?.hasAcademicData === false;
+
+  if (hasNoData) {
+    return (
+      <div className="rounded-[22px] bg-[#14161C] border border-white/[0.06] p-6 text-center shadow-card-dark">
+        <p className="text-sm font-bold text-white">No academic records yet</p>
+        <p className="text-xs text-zinc-400 mt-1">
+          Your CGPA, attendance, and credits will appear once semester enrollments are recorded.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-2 gap-3">
       {tiles.map((item) => (

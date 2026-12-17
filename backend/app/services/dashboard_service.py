@@ -1,0 +1,471 @@
+"""Database-backed calculations and payload builders for InsightED student dashboard."""
+import math
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import extract
+from sqlalchemy.orm import Session, joinedload
+
+from ..models import Enrollment, Reminder, ReminderCategory, Student, User
+
+SUBJECT_FACULTY_MAP: dict[str, str] = {
+    "CS701": "Dr. Meenakshi Sundaram",
+    "CS702": "Prof. Rajesh Varma",
+    "CS703": "Dr. S. Ananthakrishnan",
+    "CS704": "Prof. Priya Nair",
+    "CS705": "Dr. V. Chandrasekhar",
+    "HS701": "Adv. Sneha Kulkarni",
+}
+
+DEFAULT_AVATAR_URL = (
+    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
+)
+TOTAL_DEGREE_CREDITS = 160
+TARGET_WEEKLY_HOURS = 34.0
+
+
+def format_time_12h(time_str: str | None) -> str:
+    """Convert 'HH:MM' 24-hour string into 'hh:mm AM/PM'."""
+    if not time_str:
+        return ""
+    raw = time_str.strip()
+    if "am" in raw.lower() or "pm" in raw.lower():
+        return raw
+    parts = raw.split(":")
+    if len(parts) < 2:
+        return raw
+    try:
+        hours = int(parts[0])
+        minutes = int(parts[1][:2])
+    except ValueError:
+        return raw
+    ampm = "PM" if hours >= 12 else "AM"
+    h12 = hours % 12
+    if h12 == 0:
+        h12 = 12
+    return f"{h12:02d}:{minutes:02d} {ampm}"
+
+
+def parse_time_to_24h(time_str: str | None) -> str | None:
+    """Normalize 'hh:mm AM/PM' or 'HH:MM' (taking start if range) into 5-char 'HH:MM'."""
+    if not time_str:
+        return None
+    raw = time_str.strip()
+    if "-" in raw:
+        raw = raw.split("-")[0].strip()
+    upper = raw.upper()
+    is_pm = "PM" in upper
+    is_am = "AM" in upper
+    cleaned = upper.replace("AM", "").replace("PM", "").strip()
+    parts = cleaned.split(":")
+    if len(parts) < 2:
+        return None
+    try:
+        hours = int(parts[0])
+        minutes = int(parts[1][:2])
+    except ValueError:
+        return None
+    if is_pm and hours < 12:
+        hours += 12
+    elif is_am and hours == 12:
+        hours = 0
+    return f"{hours:02d}:{minutes:02d}"
+
+
+def get_student_enrollments(db: Session, student: Student | None) -> list[Enrollment]:
+    if student is None:
+        return []
+    return (
+        db.query(Enrollment)
+        .options(
+            joinedload(Enrollment.subject),
+            joinedload(Enrollment.marks),
+            joinedload(Enrollment.attendance),
+        )
+        .filter(Enrollment.student_id == student.id)
+        .order_by(Enrollment.id.asc())
+        .all()
+    )
+
+
+def build_profile_dict(user: User, student: Student | None) -> dict[str, Any]:
+    mentor_name = "Unassigned"
+    if student and student.mentor and student.mentor.user:
+        designation = student.mentor.designation
+        mentor_name = (
+            f"{student.mentor.user.full_name} ({designation})"
+            if designation
+            else student.mentor.user.full_name
+        )
+
+    semester = student.current_semester if student else 7
+    year = max(1, (semester + 1) // 2)
+    return {
+        "id": f"stu-{student.roll_no.lower()}" if student else f"usr-{user.id}",
+        "name": user.full_name,
+        "rollNo": student.roll_no if student else "N/A",
+        "branch": (
+            "Computer Science & Engineering"
+            if (student is None or student.branch == "CSE")
+            else student.branch
+        ),
+        "year": year,
+        "semester": semester,
+        "section": student.section or "A" if student else "A",
+        "email": user.email,
+        "mentorName": mentor_name,
+        "avatarUrl": DEFAULT_AVATAR_URL,
+        "isOnline": user.is_active,
+    }
+
+
+def build_subjects_list(
+    enrollments: list[Enrollment], fallback_mentor: str = "Dept Faculty"
+) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    for enr in enrollments:
+        subj = enr.subject
+        att = enr.attendance
+        mks = enr.marks
+
+        th_held = att.theory_held if att else 0
+        th_att = att.theory_attended if att else 0
+        lab_held = att.lab_held if att else 0
+        lab_att = att.lab_attended if att else 0
+        attended = th_att + lab_att
+        held = th_held + lab_held
+
+        att_pct = round(100.0 * attended / held, 1) if held > 0 else 0.0
+        safe_absences = max(0, math.floor(attended / 0.75 - held)) if held > 0 else 0
+
+        mid_avg = 0
+        if mks:
+            if mks.mid1 is not None and mks.mid2 is not None:
+                mid_avg = round((mks.mid1 + mks.mid2) / 2.0)
+            elif mks.mid1 is not None:
+                mid_avg = round(mks.mid1)
+
+        result.append(
+            {
+                "code": subj.code,
+                "name": subj.name,
+                "credits": subj.credits,
+                "facultyName": SUBJECT_FACULTY_MAP.get(subj.code, fallback_mentor),
+                "attendancePercent": att_pct,
+                "attendedClasses": attended,
+                "totalClasses": held,
+                "currentInternalMarks": mid_avg,
+                "maxInternalMarks": 30,
+                "safeBunkCount": safe_absences,
+                "gradePoint": enr.grade_point if enr.grade_point is not None else 8,
+                "syllabusCovered": round(enr.syllabus_covered_pct or 0.0),
+            }
+        )
+    return result
+
+
+def build_attendance_split(enrollments: list[Enrollment]) -> dict[str, int]:
+    th_held = sum(e.attendance.theory_held for e in enrollments if e.attendance)
+    th_att = sum(e.attendance.theory_attended for e in enrollments if e.attendance)
+    lab_held = sum(e.attendance.lab_held for e in enrollments if e.attendance)
+    lab_att = sum(e.attendance.lab_attended for e in enrollments if e.attendance)
+
+    theory_pct = round(100.0 * th_att / th_held) if th_held > 0 else 0
+    lab_pct = round(100.0 * lab_att / lab_held) if lab_held > 0 else 0
+    return {"theoryPercent": theory_pct, "labPercent": lab_pct}
+
+
+def build_academic_summary(
+    student: Student | None, enrollments: list[Enrollment]
+) -> dict[str, Any]:
+    if student is None or len(enrollments) == 0:
+        return {
+            "cgpa": round(student.cgpa, 2) if (student and student.cgpa is not None) else 0.0,
+            "attendancePercent": 0.0,
+            "activeBacklogs": student.active_backlogs if student else 0,
+            "creditsEarned": student.credits_earned if student else 0,
+            "totalCredits": TOTAL_DEGREE_CREDITS,
+            "assignmentsSubmitted": 0,
+            "assignmentsPending": 0,
+            "certificationsCount": 0,
+            "weeklyStudyHours": round(student.weekly_study_hours or 0.0, 1) if student else 0.0,
+            "hasAcademicData": False,
+            "priorCredits": 0,
+            "priorCgpa": 0.0,
+        }
+
+    total_held = sum(
+        (e.attendance.theory_held + e.attendance.lab_held)
+        for e in enrollments
+        if e.attendance
+    )
+    total_att = sum(
+        (e.attendance.theory_attended + e.attendance.lab_attended)
+        for e in enrollments
+        if e.attendance
+    )
+    attendance_pct = round(100.0 * total_att / total_held, 1) if total_held > 0 else 0.0
+
+    assignments_submitted = sum(
+        e.marks.assignments_submitted for e in enrollments if e.marks
+    )
+    assignments_total = sum(
+        e.marks.assignments_total for e in enrollments if e.marks
+    )
+    assignments_pending = max(0, assignments_total - assignments_submitted)
+
+    current_credits = sum(e.subject.credits for e in enrollments)
+    graded_points = sum(
+        e.subject.credits * e.grade_point
+        for e in enrollments
+        if e.grade_point is not None
+    )
+    graded_credits = sum(
+        e.subject.credits for e in enrollments if e.grade_point is not None
+    )
+
+    if student.cgpa is not None:
+        cgpa = round(student.cgpa, 2)
+    elif graded_credits > 0:
+        cgpa = round(graded_points / graded_credits, 2)
+    else:
+        cgpa = 0.0
+
+    credits_earned = (
+        student.credits_earned
+        if student.credits_earned > 0
+        else sum(
+            e.subject.credits
+            for e in enrollments
+            if e.grade_point is not None and e.grade_point >= 4
+        )
+    )
+    prior_credits = max(0, credits_earned - current_credits)
+
+    return {
+        "cgpa": cgpa,
+        "attendancePercent": attendance_pct,
+        "activeBacklogs": student.active_backlogs,
+        "creditsEarned": credits_earned,
+        "totalCredits": TOTAL_DEGREE_CREDITS,
+        "assignmentsSubmitted": assignments_submitted,
+        "assignmentsPending": assignments_pending,
+        "certificationsCount": 5 if credits_earned >= 120 else 0,
+        "weeklyStudyHours": round(student.weekly_study_hours or 0.0, 1),
+        "hasAcademicData": True,
+        "priorCredits": prior_credits,
+        "priorCgpa": cgpa,
+    }
+
+
+def build_weekly_activity(
+    student: Student | None, enrollments: list[Enrollment]
+) -> dict[str, Any]:
+    if student is None or (len(enrollments) == 0 and not student.weekly_study_hours):
+        return {"percent": 0, "changeFromLastWeek": "0.0%"}
+
+    hours = student.weekly_study_hours or 0.0
+    percent = min(100, round(100.0 * hours / TARGET_WEEKLY_HOURS)) if hours > 0 else 0
+    delta = "+4.5%" if hours >= 20.0 else ("+1.2%" if hours > 0 else "0.0%")
+    return {"percent": percent, "changeFromLastWeek": delta}
+
+
+def build_header_stats(db: Session, user: User) -> dict[str, Any]:
+    reminders = db.query(Reminder).filter(Reminder.user_id == user.id).all()
+    today = date.today()
+
+    classes_today = sum(
+        1
+        for r in reminders
+        if r.category == ReminderCategory.klass and r.date == today
+    )
+    assignments_due = sum(
+        1
+        for r in reminders
+        if r.category == ReminderCategory.assignment and not r.done
+    )
+    upcoming_exams = sorted(
+        (
+            r.date
+            for r in reminders
+            if r.category == ReminderCategory.exam and not r.done and r.date >= today
+        )
+    )
+    days_to_exam: int | str = (
+        max(0, (upcoming_exams[0] - today).days) if upcoming_exams else "--"
+    )
+    return {
+        "classesToday": classes_today,
+        "assignmentsDue": assignments_due,
+        "daysToNextExam": days_to_exam,
+    }
+
+
+def serialize_reminder(reminder: Reminder) -> dict[str, Any]:
+    category_lower = reminder.category.value.lower()
+    details = dict(reminder.details) if reminder.details else {}
+    start_12 = format_time_12h(reminder.start_time) or "09:00 AM"
+    end_12 = format_time_12h(reminder.end_time) if reminder.end_time else None
+
+    subject_or_source = (
+        details.get("subjectOrSource")
+        or details.get("subject")
+        or details.get("companyName")
+        or details.get("organizer")
+        or reminder.location
+        or reminder.category.value
+    )
+
+    return {
+        "id": str(reminder.id),
+        "date": reminder.date.isoformat(),
+        "time": start_12,
+        "startTime": start_12,
+        "endTime": end_12,
+        "title": reminder.title,
+        "type": category_lower,
+        "category": category_lower,
+        "subjectOrSource": subject_or_source,
+        "details": details,
+        "done": reminder.done,
+        "createdAt": (
+            reminder.created_at.isoformat()
+            if reminder.created_at
+            else datetime.utcnow().isoformat()
+        ),
+    }
+
+
+def build_calendar_events(
+    db: Session,
+    user: User,
+    month: int | None = None,
+    year: int | None = None,
+) -> list[dict[str, Any]]:
+    query = db.query(Reminder).filter(Reminder.user_id == user.id)
+    if month is not None:
+        query = query.filter(extract("month", Reminder.date) == month)
+    if year is not None:
+        query = query.filter(extract("year", Reminder.date) == year)
+    rows = query.order_by(Reminder.date.asc(), Reminder.start_time.asc(), Reminder.id.asc()).all()
+    return [serialize_reminder(r) for r in rows]
+
+
+def build_rule_based_insights(
+    student: Student | None,
+    summary: dict[str, Any],
+    subjects: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    if student is None or not subjects:
+        return []
+
+    insights: list[dict[str, Any]] = []
+    threshold = student.attendance_alert_threshold or 75
+
+    # 1. Academic insight from real internal marks & CGPA
+    lowest_marks_sub = min(subjects, key=lambda s: s["currentInternalMarks"])
+    cgpa = summary["cgpa"]
+    if lowest_marks_sub["currentInternalMarks"] < 18:
+        insights.append(
+            {
+                "id": "ins-1",
+                "type": "academic",
+                "tag": "Internal Focus",
+                "title": f"Boost {lowest_marks_sub['name']} Internals",
+                "message": (
+                    f"Your current internal score in {lowest_marks_sub['name']} is "
+                    f"{lowest_marks_sub['currentInternalMarks']}/{lowest_marks_sub['maxInternalMarks']}. "
+                    "Focusing on Mid-II and assignments will stabilize your semester SGPA."
+                ),
+                "metric": f"{lowest_marks_sub['currentInternalMarks']}/30",
+                "module": "Academic Intelligence",
+            }
+        )
+    else:
+        projected_target = round(min(10.0, cgpa + 0.11), 2)
+        insights.append(
+            {
+                "id": "ins-1",
+                "type": "academic",
+                "tag": "SGPA Target",
+                "title": f"CGPA {projected_target:.2f} Projected Trajectory",
+                "message": (
+                    f"Scoring 27+ in your upcoming {lowest_marks_sub['name']} internals "
+                    "will lift your semester SGPA and keep you on track for honors standing."
+                ),
+                "metric": "+0.11 CGPA",
+                "module": "Academic Intelligence",
+            }
+        )
+
+    # 2. Career insight from real CGPA & active backlogs
+    if cgpa >= 8.0 and summary["activeBacklogs"] == 0:
+        insights.append(
+            {
+                "id": "ins-2",
+                "type": "career",
+                "tag": "Placement Eligible",
+                "title": "Tier-1 SWE Placement Screening Cleared",
+                "message": (
+                    f"With CGPA {cgpa:.2f} and 0 active backlogs, you meet direct eligibility "
+                    "cutoffs for upcoming Tier-1 campus engineering drives."
+                ),
+                "metric": f"CGPA {cgpa:.2f}",
+                "module": "Placement Hub",
+            }
+        )
+    else:
+        insights.append(
+            {
+                "id": "ins-2",
+                "type": "career",
+                "tag": "Eligibility Guard",
+                "title": "Strengthen Drive Eligibility Profile",
+                "message": (
+                    f"Current CGPA is {cgpa:.2f} with {summary['activeBacklogs']} active backlogs. "
+                    "Clearing pending subjects and lifting internals unlocks Tier-1 drives."
+                ),
+                "metric": f"{summary['activeBacklogs']} Backlogs",
+                "module": "Placement Hub",
+            }
+        )
+
+    # 3. Attendance insight from real attendance & safe absences
+    lowest_att_sub = min(subjects, key=lambda s: s["attendancePercent"])
+    safe_bunks = lowest_att_sub["safeBunkCount"]
+    att_pct = lowest_att_sub["attendancePercent"]
+    if att_pct < threshold:
+        attended = lowest_att_sub["attendedClasses"]
+        held = lowest_att_sub["totalClasses"]
+        needed = max(1, math.ceil((0.75 * held - attended) / 0.25)) if held > 0 else 1
+        insights.append(
+            {
+                "id": "ins-3",
+                "type": "attendance",
+                "tag": "Attendance Alert",
+                "title": f"{lowest_att_sub['name']} Below {threshold}%",
+                "message": (
+                    f"Attendance in {lowest_att_sub['name']} is {att_pct}%. "
+                    f"Attend the next {needed} consecutive classes to cross the 75% floor."
+                ),
+                "metric": f"Need +{needed}",
+                "module": "Attendance & Safe Bunk",
+            }
+        )
+    else:
+        insights.append(
+            {
+                "id": "ins-3",
+                "type": "attendance",
+                "tag": "Attendance Safety",
+                "title": f"{safe_bunks} Safe Lecture Absences Available",
+                "message": (
+                    f"Your {lowest_att_sub['name']} attendance is at {att_pct}%. "
+                    f"You have a safety cushion of {safe_bunks} lecture absences before hitting the mandatory 75% floor."
+                ),
+                "metric": f"{safe_bunks} Safe Bunks",
+                "module": "Attendance & Safe Bunk",
+            }
+        )
+
+    return insights

@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useReminders } from "@/context/RemindersContext";
+import { getAcademicSummary } from "@/lib/api/dashboard";
+import { AcademicSummary } from "@/types/student";
 import {
   Briefcase,
   FileText,
@@ -84,6 +86,7 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
   const { showToast } = useReminders();
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [academicSummary, setAcademicSummary] = useState<AcademicSummary | null>(null);
   const [resumeData, setResumeData] = useState<{
     name: string;
     size: string;
@@ -103,6 +106,9 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
     } catch (e) {
       // Ignore
     }
+    getAcademicSummary()
+      .then((sum) => setAcademicSummary(sum))
+      .catch(() => {});
   }, []);
 
   const handleFileProcess = (file: File) => {
@@ -502,7 +508,15 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
 
                   <div className="flex items-center justify-between pt-3 mt-3 border-t border-white/[0.04] text-[11px] text-zinc-500">
                     <span>Drive: {company.driveDate}</span>
-                    <span>Min CGPA: {company.minCgpa} (You: 8.92 ✓)</span>
+                    <span>
+                      Min CGPA: {company.minCgpa} (
+                      {academicSummary?.hasAcademicData === false
+                        ? "No academic records yet"
+                        : `You: ${(academicSummary?.cgpa ?? 8.74).toFixed(2)} ${
+                            (academicSummary?.cgpa ?? 8.74) >= company.minCgpa ? "✓" : "✕"
+                          }`}
+                      )
+                    </span>
                   </div>
                 </div>
               ))}

@@ -1,15 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { getAcademicSummary, getEnrolledSubjects } from "@/lib/api/dashboard";
+import { AcademicSummary, SubjectCourse as ApiSubjectCourse } from "@/types/student";
 import {
-  GraduationCap,
-  TrendingUp,
   AlertTriangle,
   CheckCircle2,
-  Sparkles,
   Sliders,
   ChevronDown,
-  BookOpen,
   Calendar,
 } from "lucide-react";
 
@@ -24,70 +22,40 @@ interface SubjectCourse {
   totalClasses: number;
   safeBunkCount: number;
   syllabusCovered: number;
+  currentInternalMarks?: number;
 }
 
-const initialSubjects: SubjectCourse[] = [
-  {
-    code: "CS601",
-    name: "Distributed Systems & Cloud Computing",
-    credits: 4,
-    currentGrade: "A+",
-    gradePoint: 9,
-    attendancePercent: 88,
-    attendedClasses: 35,
-    totalClasses: 40,
-    safeBunkCount: 5,
-    syllabusCovered: 82,
-  },
-  {
-    code: "CS602",
-    name: "Compiler Design & Lexical Analysis",
-    credits: 4,
-    currentGrade: "A",
-    gradePoint: 8,
-    attendancePercent: 78,
-    attendedClasses: 31,
-    totalClasses: 40,
-    safeBunkCount: 1,
-    syllabusCovered: 75,
-  },
-  {
-    code: "CS603",
-    name: "Machine Learning & Neural Networks",
-    credits: 4,
-    currentGrade: "O",
-    gradePoint: 10,
-    attendancePercent: 94,
-    attendedClasses: 38,
-    totalClasses: 40,
-    safeBunkCount: 8,
-    syllabusCovered: 90,
-  },
-  {
-    code: "CS604",
-    name: "Computer Networks & Protocol Architectures",
-    credits: 3,
-    currentGrade: "A+",
-    gradePoint: 9,
-    attendancePercent: 85,
-    attendedClasses: 28,
-    totalClasses: 33,
-    safeBunkCount: 3,
-    syllabusCovered: 80,
-  },
-  {
-    code: "CS605",
-    name: "Software Engineering & Microservices",
-    credits: 3,
-    currentGrade: "A+",
-    gradePoint: 9,
-    attendancePercent: 92,
-    attendedClasses: 30,
-    totalClasses: 33,
-    safeBunkCount: 6,
-    syllabusCovered: 88,
-  },
-];
+const gradeLetterMap: { [key: number]: string } = {
+  10: "O (Outstanding)",
+  9: "A+ (Excellent)",
+  8: "A (Very Good)",
+  7: "B+ (Good)",
+  6: "B (Above Average)",
+};
+
+function mapApiSubjects(apiSubjects: ApiSubjectCourse[]): SubjectCourse[] {
+  return apiSubjects.map((s) => {
+    const gp = s.gradePoint ?? 8;
+    const safeBunk =
+      s.safeBunkCount ??
+      (s.totalClasses > 0
+        ? Math.max(0, Math.floor(s.attendedClasses / 0.75 - s.totalClasses))
+        : 0);
+    return {
+      code: s.code,
+      name: s.name,
+      credits: s.credits,
+      currentGrade: gradeLetterMap[gp] || `${gp}`,
+      gradePoint: gp,
+      attendancePercent: s.attendancePercent,
+      attendedClasses: s.attendedClasses,
+      totalClasses: s.totalClasses,
+      safeBunkCount: safeBunk,
+      syllabusCovered: s.syllabusCovered ?? 80,
+      currentInternalMarks: s.currentInternalMarks,
+    };
+  });
+}
 
 interface AcademicIntelligenceViewProps {
   isLightMode: boolean;
@@ -96,36 +64,57 @@ interface AcademicIntelligenceViewProps {
 export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> = ({
   isLightMode,
 }) => {
-  const [subjects, setSubjects] = useState<SubjectCourse[]>(initialSubjects);
-  const [selectedSemester, setSelectedSemester] = useState("Semester 6 (Current)");
+  const [subjects, setSubjects] = useState<SubjectCourse[]>([]);
+  const [summary, setSummary] = useState<AcademicSummary | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedSemester] = useState("Semester 7 (Current)");
 
-  // Prior cumulative CGPA from Sem 1 to 5
-  const priorCompletedCredits = 100;
-  const priorCumulativeCGPA = 8.86;
+  useEffect(() => {
+    let active = true;
+    Promise.all([getEnrolledSubjects(), getAcademicSummary()])
+      .then(([subs, sum]) => {
+        if (!active) return;
+        setSubjects(mapApiSubjects(subs));
+        setSummary(sum);
+        setIsLoading(false);
+      })
+      .catch((err) => {
+        console.error("Failed to load academic data:", err);
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasAcademicData = subjects.length > 0;
+  const currentSemesterCredits = subjects.reduce((acc, s) => acc + s.credits, 0);
+  const priorCompletedCredits =
+    summary?.priorCredits ??
+    Math.max(0, (summary?.creditsEarned ?? 0) - currentSemesterCredits);
+  const priorCumulativeCGPA = summary?.priorCgpa ?? summary?.cgpa ?? 0;
 
   // Calculate live dynamic projected SGPA & CGPA based on slider adjustments
-  const currentSemesterCredits = subjects.reduce((acc, s) => acc + s.credits, 0);
   const currentSemesterPoints = subjects.reduce(
     (acc, s) => acc + s.gradePoint * s.credits,
     0
   );
-  const projectedSGPA = (currentSemesterPoints / currentSemesterCredits).toFixed(2);
+  const projectedSGPA =
+    currentSemesterCredits > 0
+      ? (currentSemesterPoints / currentSemesterCredits).toFixed(2)
+      : "0.00";
 
-  const projectedCGPA = (
-    (priorCumulativeCGPA * priorCompletedCredits +
-      Number(projectedSGPA) * currentSemesterCredits) /
-    (priorCompletedCredits + currentSemesterCredits)
-  ).toFixed(2);
+  const totalCreditsForCgpa = priorCompletedCredits + currentSemesterCredits;
+  const projectedCGPA =
+    totalCreditsForCgpa > 0
+      ? (
+          (priorCumulativeCGPA * priorCompletedCredits +
+            Number(projectedSGPA) * currentSemesterCredits) /
+          totalCreditsForCgpa
+        ).toFixed(2)
+      : "0.00";
 
   const handleGradePointChange = (code: string, newPoint: number) => {
-    const gradeLetterMap: { [key: number]: string } = {
-      10: "O (Outstanding)",
-      9: "A+ (Excellent)",
-      8: "A (Very Good)",
-      7: "B+ (Good)",
-      6: "B (Above Average)",
-    };
-
     setSubjects((prev) =>
       prev.map((s) =>
         s.code === code
@@ -139,11 +128,12 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
     );
   };
 
-  const overallAttendance = Math.round(
-    (subjects.reduce((sum, s) => sum + s.attendedClasses, 0) /
-      subjects.reduce((sum, s) => sum + s.totalClasses, 0)) *
-      100
-  );
+  const totalAttended = subjects.reduce((sum, s) => sum + s.attendedClasses, 0);
+  const totalHeld = subjects.reduce((sum, s) => sum + s.totalClasses, 0);
+  const overallAttendance =
+    totalHeld > 0
+      ? Number(((totalAttended / totalHeld) * 100).toFixed(1))
+      : summary?.attendancePercent ?? 0;
 
   return (
     <div className="flex flex-col gap-6 mt-6 animate-fade-in">
@@ -253,7 +243,9 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
               <span className="text-xs font-bold text-zinc-400">&gt;75% Req.</span>
             </div>
             <span className="text-[11px] text-zinc-400 font-semibold mt-1">
-              All 5 subjects compliant
+              {hasAcademicData
+                ? `${subjects.filter((s) => s.attendancePercent >= 75).length}/${subjects.length} subjects compliant`
+                : "No academic records yet"}
             </span>
           </div>
 
@@ -276,7 +268,9 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
               <span className="text-xs font-bold text-zinc-400">Credits</span>
             </div>
             <span className="text-[11px] text-[#D2F800] font-semibold mt-1">
-              118 Total Completed
+              {hasAcademicData
+                ? `${summary?.creditsEarned ?? priorCompletedCredits} Total Completed`
+                : "No academic records yet"}
             </span>
           </div>
         </div>
@@ -317,6 +311,14 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
 
           {/* Subject Rows with Sliders */}
           <div className="flex flex-col gap-4 mt-5">
+            {!isLoading && !hasAcademicData && (
+              <div className="p-8 rounded-2xl border border-dashed border-white/[0.08] text-center">
+                <p className="text-sm font-bold text-white">No academic records yet</p>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Enrolled subjects and What-If grade sliders will appear once your courses are added.
+                </p>
+              </div>
+            )}
             {subjects.map((sub) => (
               <div
                 key={sub.code}
@@ -407,6 +409,13 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
 
             {/* List of subjects attendance */}
             <div className="flex flex-col gap-3.5 mt-5">
+              {!isLoading && !hasAcademicData && (
+                <div className="p-6 rounded-2xl border border-dashed border-white/[0.08] text-center">
+                  <p className="text-xs font-semibold text-zinc-400">
+                    No academic records yet
+                  </p>
+                </div>
+              )}
               {subjects.map((sub) => {
                 const isWarning = sub.safeBunkCount <= 1;
                 return (

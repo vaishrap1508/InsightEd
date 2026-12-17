@@ -17,6 +17,7 @@ import {
   timeStringToMinutes,
   INITIAL_SEED_REMINDERS,
 } from "@/lib/api/reminders";
+import { useAuth } from "@/lib/auth";
 
 export interface HeaderStatsCalculated {
   classesToday: number;
@@ -54,10 +55,15 @@ const RemindersContext = createContext<RemindersContextType | undefined>(
 // Fallback constant for college mock year 2026
 const DEFAULT_TODAY_DATE = "2026-11-10";
 
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+
 export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [reminders, setReminders] = useState<ReminderItem[]>(INITIAL_SEED_REMINDERS);
+  const { user, isLoggedIn, isLoaded } = useAuth();
+  const [reminders, setReminders] = useState<ReminderItem[]>(
+    USE_MOCK ? INITIAL_SEED_REMINDERS : []
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_TODAY_DATE);
   const [todayDate, setTodayDate] = useState<string>(DEFAULT_TODAY_DATE);
@@ -73,9 +79,18 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, []);
 
-  // Load from localStorage on mount
+  // Load reminders from API (or localStorage mock) whenever auth state resolves
   useEffect(() => {
+    if (!USE_MOCK && (!isLoaded || !isLoggedIn)) {
+      if (isLoaded && !isLoggedIn) {
+        setReminders([]);
+        setIsLoading(false);
+      }
+      return;
+    }
+
     let isSubscribed = true;
+    setIsLoading(true);
     loadReminders()
       .then((data) => {
         if (isSubscribed) {
@@ -91,7 +106,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       isSubscribed = false;
     };
-  }, []);
+  }, [isLoaded, isLoggedIn, user?.id]);
 
   // Toast notification timer
   const showToast = useCallback((message: string) => {

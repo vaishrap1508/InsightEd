@@ -1,6 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useAuth } from "@/lib/auth";
+import { getAcademicSummary, getEnrolledSubjects } from "@/lib/api/dashboard";
+import { AcademicSummary } from "@/types/student";
 import {
   Sparkles,
   Send,
@@ -17,38 +20,84 @@ interface ChatMessage {
   badges?: string[];
 }
 
-const initialMessages: ChatMessage[] = [
-  {
-    id: "msg-1",
-    sender: "ai",
-    text: "Hello Alex! I am your InsightED AI Success Copilot. I have real-time access to your academic transcripts, attendance logs, and resume ATS telemetry. How can I guide you today?",
-    timestamp: "10:14 AM",
-    persona: "Academic Advisor",
-    badges: ["Transcripts Synced", "ATS Calibrated"],
-  },
-  {
-    id: "msg-2",
-    sender: "user",
-    text: "How can I ensure my cumulative CGPA crosses 9.00 by the end of this semester?",
-    timestamp: "10:15 AM",
-  },
-  {
-    id: "msg-3",
-    sender: "ai",
-    text: "Based on your 118 registered credits and current 8.86 cumulative CGPA:\n\n1. You need an SGPA of **9.40 or above** in Semester 6.\n2. **The High-Yield Path**: Maintain your predicted 'O' Grade (10) in Machine Learning, and elevate Compiler Design from an 'A' to an 'A+' or 'O' by acing the AST parser lab.\n3. **Attendance Safety**: You currently have 5 safe absences in Distributed Systems, but only 1 safe absence in Compilers. Attend the next 3 compiler lectures to build an exam clearance buffer.",
-    timestamp: "10:16 AM",
-    persona: "Academic Advisor",
-    badges: ["CGPA Simulation", "Action Plan"],
-  },
-];
+function buildInitialMessages(firstName: string): ChatMessage[] {
+  return [
+    {
+      id: "msg-1",
+      sender: "ai",
+      text: `Hello ${firstName}! I am your InsightED AI Success Copilot. I have real-time access to your academic transcripts, attendance logs, and resume ATS telemetry. How can I guide you today?`,
+      timestamp: "10:14 AM",
+      persona: "Academic Advisor",
+      badges: ["Transcripts Synced", "ATS Calibrated"],
+    },
+    {
+      id: "msg-2",
+      sender: "user",
+      text: "How can I ensure my cumulative CGPA crosses 9.00 by the end of this semester?",
+      timestamp: "10:15 AM",
+    },
+    {
+      id: "msg-3",
+      sender: "ai",
+      text: "Based on your registered credits and current cumulative CGPA:\n\n1. You need an SGPA of **9.40 or above** this semester.\n2. **The High-Yield Path**: Maintain strong marks in high-credit core subjects and elevate mid-term scores with assignment buffers.\n3. **Attendance Safety**: Keep each subject above the mandatory 75% university condonation threshold.",
+      timestamp: "10:16 AM",
+      persona: "Academic Advisor",
+      badges: ["CGPA Simulation", "Action Plan"],
+    },
+  ];
+}
 
 interface AICopilotViewProps {
   isLightMode: boolean;
 }
 
 export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const { user } = useAuth();
+  const firstName = (user?.full_name || "Aarav Sharma").split(" ")[0] || "Student";
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    buildInitialMessages(firstName)
+  );
   const [inputQuery, setInputQuery] = useState("");
+  const [summary, setSummary] = useState<AcademicSummary | null>(null);
+  const [totalSafeBunks, setTotalSafeBunks] = useState<number | null>(null);
+
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((m, i) =>
+        i === 0
+          ? {
+              ...m,
+              text: `Hello ${firstName}! I am your InsightED AI Success Copilot. I have real-time access to your academic transcripts, attendance logs, and resume ATS telemetry. How can I guide you today?`,
+            }
+          : m
+      )
+    );
+  }, [firstName]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getAcademicSummary(), getEnrolledSubjects()])
+      .then(([sum, subs]) => {
+        if (!active) return;
+        setSummary(sum);
+        const totalBunks = subs.reduce((acc, s) => {
+          const b =
+            s.safeBunkCount ??
+            (s.totalClasses > 0
+              ? Math.max(0, Math.floor(s.attendedClasses / 0.75 - s.totalClasses))
+              : 0);
+          return acc + b;
+        }, 0);
+        setTotalSafeBunks(totalBunks);
+      })
+      .catch((err) => {
+        console.error("Failed to load AI Copilot telemetry:", err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const promptSuggestions = [
     "Simulate impact of O grade in Compilers",
@@ -275,9 +324,13 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                 <span className="text-zinc-500 text-xs">Current Cumulative CGPA</span>
                 <div className="text-xl font-extrabold text-white mt-0.5 flex items-baseline justify-between">
                   <span className={isLightMode ? "text-black" : "text-white"}>
-                    8.92 / 10.0
+                    {summary?.hasAcademicData === false
+                      ? "No academic records yet"
+                      : `${(summary?.cgpa ?? 8.74).toFixed(2)} / 10.0`}
                   </span>
-                  <span className="text-xs text-[#D2F800]">Top 4%</span>
+                  <span className="text-xs text-[#D2F800]">
+                    {summary?.hasAcademicData === false ? "—" : "Top 4%"}
+                  </span>
                 </div>
               </div>
 
@@ -290,8 +343,18 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
               >
                 <span className="text-zinc-500 text-xs">Attendance Compliance</span>
                 <div className="text-xl font-extrabold text-white mt-0.5 flex items-baseline justify-between">
-                  <span className="text-emerald-400">88.4%</span>
-                  <span className="text-xs text-zinc-400">&gt;75% Safe</span>
+                  <span className="text-emerald-400">
+                    {summary?.hasAcademicData === false
+                      ? "No academic records yet"
+                      : `${summary?.attendancePercent ?? 84.8}%`}
+                  </span>
+                  <span className="text-xs text-zinc-400">
+                    {summary?.hasAcademicData === false
+                      ? "—"
+                      : (summary?.attendancePercent ?? 84.8) >= 75
+                      ? ">75% Safe"
+                      : "<75% Risk"}
+                  </span>
                 </div>
               </div>
 
@@ -319,9 +382,13 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                 <span className="text-zinc-500 text-xs">Safe Bunks Remaining</span>
                 <div className="text-xl font-extrabold text-white mt-0.5 flex items-baseline justify-between">
                   <span className={isLightMode ? "text-black" : "text-white"}>
-                    17 Classes
+                    {summary?.hasAcademicData === false
+                      ? "No academic records yet"
+                      : `${totalSafeBunks ?? 31} Classes`}
                   </span>
-                  <span className="text-xs text-emerald-400">Zero Risk</span>
+                  <span className="text-xs text-emerald-400">
+                    {summary?.hasAcademicData === false ? "—" : "Zero Risk"}
+                  </span>
                 </div>
               </div>
             </div>

@@ -27,6 +27,9 @@ export interface AcademicSummary {
   assignmentsPending: number;
   certificationsCount: number;
   weeklyStudyHours: number;
+  hasAcademicData?: boolean;
+  priorCredits?: number;
+  priorCgpa?: number;
 }
 
 export interface HeaderStats {
@@ -84,6 +87,9 @@ export interface SubjectCourse {
   totalClasses: number;
   currentInternalMarks: number;
   maxInternalMarks: number;
+  safeBunkCount?: number;
+  gradePoint?: number;
+  syllabusCovered?: number;
 }
 
 /**

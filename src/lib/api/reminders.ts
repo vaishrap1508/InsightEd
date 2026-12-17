@@ -1,5 +1,5 @@
 import { CalendarEventType } from "@/types/student";
-import { formatTime12h } from "@/data/reminderConfig";
+import { authFetch } from "@/lib/auth";
 
 export type ReminderCategory = CalendarEventType;
 
@@ -10,16 +10,16 @@ export interface ReminderItem {
   date: string; // ISO format "YYYY-MM-DD"
   startTime: string; // e.g. "09:30 AM" or "09:30"
   endTime?: string; // e.g. "10:30 AM"
-  details: Record<string, any>; // category-specific fields (subject, room, examType, companyName, etc.)
+  details: Record<string, any>;
   done: boolean;
   createdAt: string; // ISO timestamp
 }
 
 const STORAGE_KEY = "insighted_reminders_v1";
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
 
 /**
- * Initial seed reminders for Aarav Sharma (B.Tech CSE Sem 7) in November 2026.
- * Pre-populates localStorage on first launch so the dashboard has rich schedule data.
+ * Initial seed reminders used only when NEXT_PUBLIC_USE_MOCK=true.
  */
 export const INITIAL_SEED_REMINDERS: ReminderItem[] = [
   {
@@ -149,11 +149,33 @@ export const INITIAL_SEED_REMINDERS: ReminderItem[] = [
   },
 ];
 
+function mapApiEventToReminder(evt: Record<string, any>): ReminderItem {
+  return {
+    id: String(evt.id),
+    title: evt.title,
+    category: (evt.category || evt.type || "class") as ReminderCategory,
+    date: evt.date,
+    startTime: evt.startTime || evt.time || "09:00 AM",
+    endTime: evt.endTime || undefined,
+    details: evt.details || {},
+    done: Boolean(evt.done),
+    createdAt: evt.createdAt || new Date().toISOString(),
+  };
+}
+
 /**
- * Load all reminders from localStorage (seeded with default mock data if first load).
- * Can be swapped for FastAPI `GET /api/v1/reminders` in production.
+ * Load all reminders from FastAPI (`GET /api/v1/calendar/events`) or localStorage mock.
  */
 export async function loadReminders(): Promise<ReminderItem[]> {
+  if (!USE_MOCK) {
+    const response = await authFetch("/calendar/events", { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`Failed to load reminders: ${response.statusText}`);
+    }
+    const items = (await response.json()) as Record<string, any>[];
+    return items.map(mapApiEventToReminder);
+  }
+
   if (typeof window === "undefined") {
     return INITIAL_SEED_REMINDERS;
   }
@@ -161,7 +183,6 @@ export async function loadReminders(): Promise<ReminderItem[]> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
-      // First-time seed
       localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_SEED_REMINDERS));
       return INITIAL_SEED_REMINDERS;
     }
@@ -177,11 +198,10 @@ export async function loadReminders(): Promise<ReminderItem[]> {
 }
 
 /**
- * Persist all reminders to localStorage.
- * Can be swapped for FastAPI sync endpoint in production.
+ * Persist all reminders to localStorage (mock mode only).
  */
 export async function saveReminders(reminders: ReminderItem[]): Promise<void> {
-  if (typeof window === "undefined") return;
+  if (!USE_MOCK || typeof window === "undefined") return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(reminders));
   } catch (err) {
@@ -190,12 +210,23 @@ export async function saveReminders(reminders: ReminderItem[]): Promise<void> {
 }
 
 /**
- * Add a new reminder to the store and persist it.
- * Can be swapped for FastAPI `POST /api/v1/reminders`.
+ * Add a new reminder via FastAPI (`POST /api/v1/calendar/events`) or localStorage mock.
  */
 export async function addReminderApi(
   reminder: Omit<ReminderItem, "id" | "createdAt">
 ): Promise<ReminderItem> {
+  if (!USE_MOCK) {
+    const response = await authFetch("/calendar/events", {
+      method: "POST",
+      body: JSON.stringify(reminder),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to create reminder: ${response.statusText}`);
+    }
+    const created = (await response.json()) as Record<string, any>;
+    return mapApiEventToReminder(created);
+  }
+
   const currentList = await loadReminders();
   const newReminder: ReminderItem = {
     ...reminder,
@@ -209,10 +240,20 @@ export async function addReminderApi(
 }
 
 /**
- * Toggle the completion status of a reminder.
- * Can be swapped for FastAPI `PATCH /api/v1/reminders/:id/toggle`.
+ * Toggle reminder completion via FastAPI (`PATCH /api/v1/calendar/events/:id/toggle`) or mock.
  */
 export async function toggleReminderDoneApi(id: string): Promise<ReminderItem> {
+  if (!USE_MOCK) {
+    const response = await authFetch(`/calendar/events/${id}/toggle`, {
+      method: "PATCH",
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to toggle reminder: ${response.statusText}`);
+    }
+    const updated = (await response.json()) as Record<string, any>;
+    return mapApiEventToReminder(updated);
+  }
+
   const currentList = await loadReminders();
   let updatedItem: ReminderItem | null = null;
 
@@ -233,10 +274,19 @@ export async function toggleReminderDoneApi(id: string): Promise<ReminderItem> {
 }
 
 /**
- * Delete a reminder by ID.
- * Can be swapped for FastAPI `DELETE /api/v1/reminders/:id`.
+ * Delete a reminder via FastAPI (`DELETE /api/v1/calendar/events/:id`) or mock.
  */
 export async function deleteReminderApi(id: string): Promise<void> {
+  if (!USE_MOCK) {
+    const response = await authFetch(`/calendar/events/${id}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to delete reminder: ${response.statusText}`);
+    }
+    return;
+  }
+
   const currentList = await loadReminders();
   const updatedList = currentList.filter((item) => item.id !== id);
   await saveReminders(updatedList);

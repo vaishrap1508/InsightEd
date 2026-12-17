@@ -4,7 +4,38 @@ import React, { createContext, useContext, useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { mockDashboardSummary } from "@/lib/mock/dashboard";
 import { getDashboardSummary } from "@/lib/api/dashboard";
+import { useAuth } from "@/lib/auth";
 import { DashboardSummaryResponse } from "@/types/student";
+
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+
+const emptyDashboardSummary: DashboardSummaryResponse = {
+  profile: {
+    ...mockDashboardSummary.profile,
+    name: "Student",
+    rollNo: "—",
+    email: "",
+    mentorName: "Unassigned",
+  },
+  academic: {
+    cgpa: 0,
+    attendancePercent: 0,
+    activeBacklogs: 0,
+    creditsEarned: 0,
+    totalCredits: 160,
+    assignmentsSubmitted: 0,
+    assignmentsPending: 0,
+    certificationsCount: 0,
+    weeklyStudyHours: 0,
+    hasAcademicData: false,
+  },
+  headerStats: { classesToday: 0, assignmentsDue: 0, daysToNextExam: "--" },
+  attendanceSplit: { theoryPercent: 0, labPercent: 0 },
+  weeklyActivity: { percent: 0, changeFromLastWeek: "0.0%" },
+  calendarEvents: [],
+  insights: [],
+  subjects: [],
+};
 
 interface DashboardUIContextType {
   isSidebarExpanded: boolean;
@@ -28,13 +59,16 @@ export const DashboardUIProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const pathname = usePathname();
+  const { user, isLoggedIn, isLoaded } = useAuth();
 
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLightMode, setIsLightMode] = useState(false);
   const [is3DMode, setIs3DMode] = useState(false);
-  const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse>(mockDashboardSummary);
+  const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse>(
+    USE_MOCK ? mockDashboardSummary : emptyDashboardSummary
+  );
 
   // Derive active tab from pathname:
   // e.g. /dashboard -> "dashboard"
@@ -46,8 +80,12 @@ export const DashboardUIProvider: React.FC<{ children: React.ReactNode }> = ({
     return segment || "dashboard";
   }, [pathname]);
 
-  // Fetch live dashboard summary on initial mount
+  // Fetch live dashboard summary whenever auth state resolves
   useEffect(() => {
+    if (!USE_MOCK && (!isLoaded || !isLoggedIn)) {
+      return;
+    }
+
     let isSubscribed = true;
     getDashboardSummary()
       .then((data) => {
@@ -60,7 +98,7 @@ export const DashboardUIProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       isSubscribed = false;
     };
-  }, []);
+  }, [isLoaded, isLoggedIn, user?.id]);
 
   return (
     <DashboardUIContext.Provider

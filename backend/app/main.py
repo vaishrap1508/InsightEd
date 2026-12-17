@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import models  # noqa: F401
 from .database import Base, engine
-from .routers import auth, students
+from .routers import auth, calendar, dashboard, students
 
 
 @asynccontextmanager
@@ -30,6 +30,8 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(students.router)
+app.include_router(dashboard.router)
+app.include_router(calendar.router)
 
 
 @app.get("/api/v1/health")

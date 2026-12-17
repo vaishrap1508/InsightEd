@@ -1,14 +1,8 @@
 /**
  * Dashboard API Client for InsightED
  *
- * Currently serves typed mock data from src/lib/mock/dashboard.ts.
- * Designed to be swapped seamlessly with FastAPI backend endpoints:
- *   GET /api/v1/dashboard/summary
- *   GET /api/v1/students/me
- *   GET /api/v1/academic/summary
- *   GET /api/v1/calendar/events
- *   POST /api/v1/calendar/events
- *   PATCH /api/v1/calendar/events/:id/toggle
+ * Uses authFetch against the FastAPI backend when NEXT_PUBLIC_USE_MOCK=false,
+ * or falls back to typed mock data from src/lib/mock/dashboard.ts when enabled.
  */
 
 import {
@@ -35,22 +29,19 @@ import {
   mockEnrolledSubjects,
 } from "@/lib/mock/dashboard";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+import { authFetch } from "@/lib/auth";
 
 // Toggle between mock and real FastAPI backend via env
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
 
-// In-memory store for interactive mock mutations (e.g. adding or toggling tasks)
+// In-memory store for interactive mock mutations when USE_MOCK is true
 let inMemoryEvents = [...mockCalendarEvents];
 
 /**
  * Fetch the complete dashboard summary in a single round-trip.
- * Primary endpoint for the main dashboard view.
  */
 export async function getDashboardSummary(): Promise<DashboardSummaryResponse> {
   if (USE_MOCK) {
-    // Simulated network latency (100ms) for realistic async behavior
     await new Promise((resolve) => setTimeout(resolve, 100));
     return {
       ...mockDashboardSummary,
@@ -58,15 +49,10 @@ export async function getDashboardSummary(): Promise<DashboardSummaryResponse> {
     };
   }
 
-  const response = await fetch(`${API_BASE_URL}/dashboard/summary`, {
-    headers: { "Content-Type": "application/json" },
-    cache: "no-store",
-  });
-
+  const response = await authFetch("/dashboard/summary", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch dashboard summary: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -79,14 +65,10 @@ export async function getStudentProfile(): Promise<StudentProfile> {
     return mockStudentProfile;
   }
 
-  const response = await fetch(`${API_BASE_URL}/students/me`, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch("/students/me");
   if (!response.ok) {
     throw new Error(`Failed to fetch student profile: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -99,14 +81,10 @@ export async function getAcademicSummary(): Promise<AcademicSummary> {
     return mockAcademicSummary;
   }
 
-  const response = await fetch(`${API_BASE_URL}/academic/summary`, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch("/academic/summary", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch academic summary: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -119,14 +97,10 @@ export async function getHeaderStats(): Promise<HeaderStats> {
     return mockHeaderStats;
   }
 
-  const response = await fetch(`${API_BASE_URL}/academic/header-stats`, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch("/academic/header-stats", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch header stats: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -139,14 +113,10 @@ export async function getAttendanceSplit(): Promise<AttendanceSplit> {
     return mockAttendanceSplit;
   }
 
-  const response = await fetch(`${API_BASE_URL}/attendance/split`, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch("/attendance/split", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch attendance split: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -159,14 +129,10 @@ export async function getWeeklyActivity(): Promise<WeeklyActivity> {
     return mockWeeklyActivity;
   }
 
-  const response = await fetch(`${API_BASE_URL}/activity/weekly`, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch("/activity/weekly", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch weekly activity: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -185,16 +151,15 @@ export async function getCalendarEvents(params?: {
   const searchParams = new URLSearchParams();
   if (params?.month) searchParams.set("month", params.month.toString());
   if (params?.year) searchParams.set("year", params.year.toString());
+  const qs = searchParams.toString();
 
-  const url = `${API_BASE_URL}/calendar/events?${searchParams.toString()}`;
-  const response = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch(
+    qs ? `/calendar/events?${qs}` : "/calendar/events",
+    { cache: "no-store" }
+  );
   if (!response.ok) {
     throw new Error(`Failed to fetch calendar events: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -210,15 +175,12 @@ export async function toggleCalendarEvent(id: string): Promise<CalendarEvent> {
     return { ...target };
   }
 
-  const response = await fetch(`${API_BASE_URL}/calendar/events/${id}/toggle`, {
+  const response = await authFetch(`/calendar/events/${id}/toggle`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
   });
-
   if (!response.ok) {
     throw new Error(`Failed to toggle calendar event: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -238,16 +200,13 @@ export async function addCalendarEvent(
     return newEvent;
   }
 
-  const response = await fetch(`${API_BASE_URL}/calendar/events`, {
+  const response = await authFetch("/calendar/events", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(event),
   });
-
   if (!response.ok) {
     throw new Error(`Failed to create calendar event: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -260,14 +219,10 @@ export async function getInsights(): Promise<Insight[]> {
     return mockInsights;
   }
 
-  const response = await fetch(`${API_BASE_URL}/insights`, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch("/insights", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch insights: ${response.statusText}`);
   }
-
   return response.json();
 }
 
@@ -280,14 +235,9 @@ export async function getEnrolledSubjects(): Promise<SubjectCourse[]> {
     return mockEnrolledSubjects;
   }
 
-  const response = await fetch(`${API_BASE_URL}/academic/subjects`, {
-    headers: { "Content-Type": "application/json" },
-  });
-
+  const response = await authFetch("/academic/subjects", { cache: "no-store" });
   if (!response.ok) {
     throw new Error(`Failed to fetch enrolled subjects: ${response.statusText}`);
   }
-
   return response.json();
 }
-
