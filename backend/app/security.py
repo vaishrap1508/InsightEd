@@ -40,10 +40,15 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, role: str | Role) -> str:
+def create_access_token(
+    user_id: int,
+    role: str | Role,
+    expires_minutes: int | None = None,
+) -> str:
     """Create a signed HS256 JWT access token."""
     role_str = role.value if isinstance(role, Role) else str(role)
-    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    ttl = expires_minutes if expires_minutes is not None else ACCESS_TOKEN_EXPIRE_MINUTES
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ttl)
     payload = {
         "sub": str(user_id),
         "role": role_str,

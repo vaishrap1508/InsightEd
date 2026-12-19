@@ -1,16 +1,45 @@
-"""Authentication routes: register and login."""
-from datetime import datetime
+"""Authentication routes: register, login (with lockout), and OTP password reset."""
+import os
+import secrets
+import smtplib
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Role, Student, User
-from ..schemas import LoginIn, RegisterIn, TokenOut, UserOut
+from ..models import LoginAttempt, PasswordReset, Role, Student, User
+from ..schemas import (
+    ForgotPasswordIn,
+    LoginIn,
+    RegisterIn,
+    ResetPasswordIn,
+    TokenOut,
+    UserOut,
+)
 from ..security import create_access_token, hash_password, verify_password
 
+load_dotenv()
+
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+LOCKOUT_MAX_ATTEMPTS = 5
+LOCKOUT_MINUTES = 15
+OTP_TTL_MINUTES = 10
+OTP_MAX_ATTEMPTS = 5
+SESSION_TOKEN_MINUTES = 720  # 12 hours when "Remember me" is unchecked
+
+
+def _utcnow_naive() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _allowed_email_domains() -> set[str]:
+    raw = os.getenv("ALLOWED_EMAIL_DOMAINS", "hitam.org,insighted.demo")
+    return {d.strip().lower() for d in raw.split(",") if d.strip()}
 
 
 def _serialize_user(user: User) -> UserOut:
@@ -31,6 +60,88 @@ def _compute_batch_year(roll_no: str) -> int:
     return datetime.now().year
 
 
+def _find_user_by_identifier(identifier: str, db: Session) -> User | None:
+    ident = identifier.strip()
+    if not ident:
+        return None
+    user = db.query(User).filter(func.lower(User.email) == ident.lower()).first()
+    if user is None:
+        student = (
+            db.query(Student).filter(func.upper(Student.roll_no) == ident.upper()).first()
+        )
+        if student is not None:
+            user = student.user
+    return user
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _is_locked(keys: list[str], now: datetime, db: Session) -> bool:
+    for key in keys:
+        rec = db.query(LoginAttempt).filter(LoginAttempt.key == key).first()
+        if rec and rec.locked_until and rec.locked_until > now:
+            return True
+    return False
+
+
+def _record_failure(keys: list[str], now: datetime, db: Session) -> bool:
+    locked_now = False
+    for key in keys:
+        rec = db.query(LoginAttempt).filter(LoginAttempt.key == key).first()
+        if rec is None:
+            rec = LoginAttempt(key=key, failures=1, locked_until=None)
+            db.add(rec)
+        else:
+            if rec.locked_until and rec.locked_until <= now:
+                rec.failures = 1
+                rec.locked_until = None
+            else:
+                rec.failures += 1
+        if rec.failures >= LOCKOUT_MAX_ATTEMPTS:
+            rec.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+            locked_now = True
+    db.commit()
+    return locked_now
+
+
+def _clear_failures(keys: list[str], db: Session) -> None:
+    if not keys:
+        return
+    db.query(LoginAttempt).filter(LoginAttempt.key.in_(keys)).delete(
+        synchronize_session=False
+    )
+    db.commit()
+
+
+def _send_otp_or_log(email: str, identifier: str, otp: str) -> None:
+    smtp_host = os.getenv("SMTP_HOST", "").strip()
+    smtp_user = os.getenv("SMTP_USER", "").strip()
+    smtp_pass = os.getenv("SMTP_PASSWORD", "").strip()
+    smtp_port = int(os.getenv("SMTP_PORT", "587"))
+    smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@insighted.local")
+
+    if smtp_host and smtp_user and smtp_pass:
+        msg = EmailMessage()
+        msg["Subject"] = "InsightED Password Reset Code"
+        msg["From"] = smtp_from
+        msg["To"] = email
+        msg.set_content(
+            f"Your InsightED verification code is: {otp}\n\n"
+            f"This code expires in {OTP_TTL_MINUTES} minutes."
+        )
+        with smtplib.SMTP(smtp_host, smtp_port) as server:
+            server.starttls()
+            server.login(smtp_user, smtp_pass)
+            server.send_message(msg)
+    else:
+        print(f"[DEV OTP] {identifier} ({email}) -> {otp}", flush=True)
+
+
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
     normalized_email = payload.email.strip().lower()
@@ -41,6 +152,13 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Full name cannot be empty",
+        )
+
+    email_domain = normalized_email.rsplit("@", 1)[-1]
+    if email_domain not in _allowed_email_domains():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Use your official college email",
         )
 
     existing_email = (
@@ -86,7 +204,11 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
 
 
 @router.post("/login", response_model=TokenOut)
-def login(payload: LoginIn, db: Session = Depends(get_db)) -> TokenOut:
+def login(
+    payload: LoginIn,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> TokenOut:
     ident = payload.identifier.strip()
     if not ident:
         raise HTTPException(
@@ -94,25 +216,129 @@ def login(payload: LoginIn, db: Session = Depends(get_db)) -> TokenOut:
             detail="Invalid email/roll number or password",
         )
 
-    user = db.query(User).filter(func.lower(User.email) == ident.lower()).first()
-    if user is None:
-        student = (
-            db.query(Student).filter(func.upper(Student.roll_no) == ident.upper()).first()
-        )
-        if student is not None:
-            user = student.user
+    now = _utcnow_naive()
+    ip_addr = _client_ip(request)
+    lock_keys = [f"ident:{ident.lower()}", f"ip:{ip_addr}"]
 
-    if user is None or not verify_password(payload.password, user.password_hash):
+    if _is_locked(lock_keys, now, db):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many attempts. Try again in 15 minutes.",
+        )
+
+    user = _find_user_by_identifier(ident, db)
+
+    if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
+        locked_now = _record_failure(lock_keys, now, db)
+        if locked_now:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many attempts. Try again in 15 minutes.",
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email/roll number or password",
         )
 
-    if not user.is_active:
+    user_role = user.role.value if isinstance(user.role, Role) else str(user.role)
+    if payload.role_tab == "faculty" and user_role == Role.student.value:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email/roll number or password",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is a student account",
         )
 
-    token = create_access_token(user.id, user.role)
+    _clear_failures(lock_keys, db)
+
+    expires_minutes = None if payload.remember_me else SESSION_TOKEN_MINUTES
+    token = create_access_token(user.id, user.role, expires_minutes=expires_minutes)
     return TokenOut(access_token=token, token_type="bearer", user=_serialize_user(user))
+
+
+@router.post("/forgot-password")
+def forgot_password(
+    payload: ForgotPasswordIn,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    ident = payload.identifier.strip()
+    user = _find_user_by_identifier(ident, db)
+
+    if user is not None and user.is_active:
+        # Invalidate any prior unused reset codes for this user
+        db.query(PasswordReset).filter(
+            PasswordReset.user_id == user.id,
+            PasswordReset.used.is_(False),
+        ).update({"used": True}, synchronize_session=False)
+
+        otp = f"{secrets.randbelow(1000000):06d}"
+        reset_row = PasswordReset(
+            user_id=user.id,
+            otp_hash=hash_password(otp),
+            expires_at=_utcnow_naive() + timedelta(minutes=OTP_TTL_MINUTES),
+            attempts=0,
+            used=False,
+        )
+        db.add(reset_row)
+        db.commit()
+        _send_otp_or_log(user.email, ident, otp)
+
+    return {"message": "If the account exists, a code has been sent"}
+
+
+@router.post("/reset-password")
+def reset_password(
+    payload: ResetPasswordIn,
+    request: Request,
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    ident = payload.identifier.strip()
+    user = _find_user_by_identifier(ident, db)
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code",
+        )
+
+    now = _utcnow_naive()
+    reset_row = (
+        db.query(PasswordReset)
+        .filter(
+            PasswordReset.user_id == user.id,
+            PasswordReset.used.is_(False),
+        )
+        .order_by(PasswordReset.id.desc())
+        .first()
+    )
+
+    if reset_row is None or reset_row.expires_at < now or reset_row.attempts >= OTP_MAX_ATTEMPTS:
+        if reset_row is not None and not reset_row.used:
+            reset_row.used = True
+            db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code",
+        )
+
+    if not verify_password(payload.otp.strip(), reset_row.otp_hash):
+        reset_row.attempts += 1
+        if reset_row.attempts >= OTP_MAX_ATTEMPTS:
+            reset_row.used = True
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Too many invalid attempts. Please request a new code.",
+            )
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid verification code",
+        )
+
+    reset_row.used = True
+    user.password_hash = hash_password(payload.new_password)
+    clear_keys = [f"ident:{user.email.lower()}", f"ip:{_client_ip(request)}"]
+    if user.student and user.student.roll_no:
+        clear_keys.append(f"ident:{user.student.roll_no.lower()}")
+    _clear_failures(clear_keys, db)
+    db.commit()
+
+    return {"message": "Password updated, please sign in"}

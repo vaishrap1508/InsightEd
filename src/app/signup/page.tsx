@@ -1,10 +1,41 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
-import { ArrowLeft, Sparkles, Lock, ArrowRight, ShieldCheck, Mail, User, GraduationCap } from "lucide-react";
+import {
+  ArrowLeft,
+  Sparkles,
+  Lock,
+  ArrowRight,
+  Mail,
+  User,
+  GraduationCap,
+  Eye,
+  EyeOff,
+} from "lucide-react";
+
+const ALLOWED_DOMAINS = new Set(["hitam.org", "insighted.demo"]);
+const ROLL_REGEX = /^[A-Za-z0-9]{10}$/;
+
+function getPasswordStrength(pw: string): {
+  score: number;
+  label: string;
+  color: string;
+} {
+  if (!pw) return { score: 0, label: "", color: "bg-zinc-700" };
+  let score = 0;
+  if (pw.length >= 8) score += 1;
+  if (/[A-Za-z]/.test(pw) && /\d/.test(pw)) score += 1;
+  if (pw.length >= 10) score += 1;
+  if (/[^A-Za-z0-9]/.test(pw)) score += 1;
+
+  if (score <= 1) return { score: 1, label: "Weak", color: "bg-rose-500" };
+  if (score === 2) return { score: 2, label: "Fair", color: "bg-amber-400" };
+  if (score === 3) return { score: 3, label: "Good", color: "bg-lime-400" };
+  return { score: 4, label: "Strong", color: "bg-emerald-400" };
+}
 
 export default function SignupPage() {
   const router = useRouter();
@@ -14,8 +45,13 @@ export default function SignupPage() {
   const [rollNo, setRollNo] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const strength = useMemo(() => getPasswordStrength(password), [password]);
 
   useEffect(() => {
     if (isLoaded && isLoggedIn) {
@@ -23,16 +59,52 @@ export default function SignupPage() {
     }
   }, [isLoggedIn, isLoaded, router]);
 
+  const validateForm = (): string | null => {
+    if (!name.trim()) return "Full name is required";
+
+    const cleanRoll = rollNo.trim().toUpperCase();
+    if (!ROLL_REGEX.test(cleanRoll)) {
+      return "Roll number must be 10 characters (letters and digits only, e.g. 23E51A05D9)";
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const parts = cleanEmail.split("@");
+    if (parts.length !== 2 || !ALLOWED_DOMAINS.has(parts[1])) {
+      return "Use your official college email";
+    }
+
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      return "Password must be at least 8 characters with a letter and a number";
+    }
+
+    if (password !== confirmPassword) {
+      return "Passwords do not match";
+    }
+
+    return null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const validationError = validateForm();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setSubmitting(true);
+    const cleanRoll = rollNo.trim().toUpperCase();
+    const cleanEmail = email.trim().toLowerCase();
+    setRollNo(cleanRoll);
+    setEmail(cleanEmail);
 
     try {
       await register({
-        full_name: name,
-        roll_no: rollNo,
-        email,
+        full_name: name.trim(),
+        roll_no: cleanRoll,
+        email: cleanEmail,
         password,
       });
       router.push("/dashboard");
@@ -44,7 +116,6 @@ export default function SignupPage() {
     }
   };
 
-  // If already logged in, show minimal loader while redirecting
   if (!isLoaded || isLoggedIn) {
     return (
       <div className="min-h-screen bg-[#0A0C0F] flex items-center justify-center">
@@ -80,7 +151,6 @@ export default function SignupPage() {
       {/* Main Registration Card */}
       <main className="flex-1 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-lg bg-[#12151B] border border-white/10 rounded-3xl p-8 shadow-2xl relative overflow-hidden">
-          {/* Subtle Glow */}
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#D2F800]/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="mb-6">
@@ -89,23 +159,27 @@ export default function SignupPage() {
             </span>
             <h1 className="text-2xl font-extrabold tracking-tight">Create Student Account</h1>
             <p className="text-xs text-zinc-400 mt-1">
-              Connect your college profile to unlock automated academic telemetry and AI placement prep.
+              B.Tech CSE · Semester 7
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label
+                  htmlFor="signup-name"
+                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                >
                   Full Name
                 </label>
                 <div className="relative">
                   <input
+                    id="signup-name"
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Aarav Sharma"
+                    placeholder="Vaishnavi Raparthy"
                     className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                   />
                   <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -113,17 +187,22 @@ export default function SignupPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                <label
+                  htmlFor="signup-roll"
+                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                >
                   University Roll Number
                 </label>
                 <div className="relative">
                   <input
+                    id="signup-roll"
                     type="text"
                     required
+                    maxLength={10}
                     value={rollNo}
-                    onChange={(e) => setRollNo(e.target.value)}
-                    placeholder="23E51A0599"
-                    className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                    onChange={(e) => setRollNo(e.target.value.toUpperCase())}
+                    placeholder="23E51A05D9"
+                    className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm uppercase focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                   />
                   <GraduationCap className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
@@ -131,42 +210,114 @@ export default function SignupPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+              <label
+                htmlFor="signup-email"
+                className="block text-xs font-medium text-zinc-300 mb-1.5"
+              >
                 Official College Email
               </label>
               <div className="relative">
                 <input
+                  id="signup-email"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="aarav@insighted.demo"
+                  placeholder="23e51a05d9@hitam.org"
                   className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                 />
                 <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-300 mb-1.5">Password</label>
-              <div className="relative">
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Min. 8 characters"
-                  className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
-                />
-                <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="signup-password"
+                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="signup-password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="8+ chars, letter & number"
+                    className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                  />
+                  <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="signup-confirm-password"
+                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                >
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="signup-confirm-password"
+                    type={showConfirmPassword ? "text" : "password"}
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                  />
+                  <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex items-center gap-2.5 text-xs text-zinc-400">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Synced with B.Tech CSE Semester 7 Curriculum</span>
-            </div>
+            {/* Password Strength Bar */}
+            {password.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[1, 2, 3, 4].map((step) => (
+                    <div
+                      key={step}
+                      className={`h-1.5 rounded-full transition-colors ${
+                        step <= strength.score ? strength.color : "bg-white/10"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Strength: {strength.label}</span>
+                  <span>Min. 8 chars with letter &amp; number</span>
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -193,7 +344,6 @@ export default function SignupPage() {
         </div>
       </main>
 
-      {/* Footer */}
       <footer className="py-4 text-center text-[11px] text-zinc-600">
         InsightED Student Success Platform · Academic Year 2026–27
       </footer>

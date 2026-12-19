@@ -1,5 +1,18 @@
 """Pydantic v2 request/response schemas for InsightED API."""
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+import re
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+_ROLL_RE = re.compile(r"^[A-Za-z0-9]{10}$")
+
+
+def _validate_strong_password(value: str) -> str:
+    if len(value) < 8:
+        raise ValueError("Password must be at least 8 characters long")
+    if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
+        raise ValueError("Password must contain at least one letter and one number")
+    return value
 
 
 class UserOut(BaseModel):
@@ -14,14 +27,44 @@ class UserOut(BaseModel):
 
 class RegisterIn(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=120)
-    roll_no: str = Field(..., min_length=2, max_length=20)
+    roll_no: str = Field(..., min_length=10, max_length=10)
     email: EmailStr
     password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("roll_no")
+    @classmethod
+    def validate_roll_no(cls, value: str) -> str:
+        cleaned = value.strip().upper()
+        if not _ROLL_RE.match(cleaned):
+            raise ValueError("Roll number must be exactly 10 letters or digits")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        return _validate_strong_password(value)
 
 
 class LoginIn(BaseModel):
     identifier: str = Field(..., min_length=1)
     password: str = Field(..., min_length=1)
+    role_tab: Literal["student", "faculty"] = "student"
+    remember_me: bool = True
+
+
+class ForgotPasswordIn(BaseModel):
+    identifier: str = Field(..., min_length=1)
+
+
+class ResetPasswordIn(BaseModel):
+    identifier: str = Field(..., min_length=1)
+    otp: str = Field(..., min_length=6, max_length=6)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        return _validate_strong_password(value)
 
 
 class TokenOut(BaseModel):

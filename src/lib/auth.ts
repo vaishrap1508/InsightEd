@@ -7,8 +7,11 @@ const USER_STORAGE_KEY = "insighted_user";
 const TOKEN_COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 const AUTH_CHANGE_EVENT = "insighted-auth-change";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+export const SERVER_UNREACHABLE_MSG =
+  "Can't reach the InsightED server. Please try again in a moment.";
+
+export type LoginRoleTab = "student" | "faculty";
 
 export interface AuthUser {
   id: number;
@@ -31,11 +34,23 @@ export interface RegisterPayload {
   password: string;
 }
 
-function setTokenCookie(token: string): void {
+export interface LoginOptions {
+  roleTab?: LoginRoleTab;
+  rememberMe?: boolean;
+}
+
+export function normalizeIdentifier(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  return trimmed.includes("@") ? trimmed.toLowerCase() : trimmed.toUpperCase();
+}
+
+function setTokenCookie(token: string, rememberMe = true): void {
   if (typeof document === "undefined") return;
+  const maxAgePart = rememberMe ? `; max-age=${TOKEN_COOKIE_MAX_AGE}` : "";
   document.cookie = `${TOKEN_STORAGE_KEY}=${encodeURIComponent(
     token
-  )}; path=/; SameSite=Lax; max-age=${TOKEN_COOKIE_MAX_AGE}`;
+  )}; path=/; SameSite=Lax${maxAgePart}`;
 }
 
 function clearTokenCookie(): void {
@@ -43,11 +58,11 @@ function clearTokenCookie(): void {
   document.cookie = `${TOKEN_STORAGE_KEY}=; path=/; SameSite=Lax; max-age=0`;
 }
 
-function persistSession(data: TokenResponse): void {
+function persistSession(data: TokenResponse, rememberMe = true): void {
   if (typeof window === "undefined") return;
   localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
   localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user));
-  setTokenCookie(data.access_token);
+  setTokenCookie(data.access_token, rememberMe);
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
@@ -75,6 +90,24 @@ export function getStoredUser(): AuthUser | null {
   }
 }
 
+async function safeFetch(url: string, init: RequestInit): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    throw new Error(SERVER_UNREACHABLE_MSG);
+  }
+
+  if (
+    response.status === 502 ||
+    response.status === 503 ||
+    response.status === 504
+  ) {
+    throw new Error(SERVER_UNREACHABLE_MSG);
+  }
+  return response;
+}
+
 async function extractApiError(response: Response, fallback: string): Promise<string> {
   try {
     const body = await response.json();
@@ -83,7 +116,9 @@ async function extractApiError(response: Response, fallback: string): Promise<st
     }
     if (Array.isArray(body?.detail) && body.detail.length > 0) {
       return body.detail
-        .map((item: { msg?: string }) => item.msg || fallback)
+        .map((item: { msg?: string }) =>
+          (item.msg || fallback).replace(/^Value error,\s*/i, "")
+        )
         .join(", ");
     }
   } catch {
@@ -94,12 +129,21 @@ async function extractApiError(response: Response, fallback: string): Promise<st
 
 export async function login(
   identifier: string,
-  password: string
+  password: string,
+  options: LoginOptions = {}
 ): Promise<TokenResponse> {
-  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+  const roleTab = options.roleTab ?? "student";
+  const rememberMe = options.rememberMe ?? true;
+
+  const response = await safeFetch(`${API_BASE_URL}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier, password }),
+    body: JSON.stringify({
+      identifier: normalizeIdentifier(identifier),
+      password,
+      role_tab: roleTab,
+      remember_me: rememberMe,
+    }),
   });
 
   if (!response.ok) {
@@ -111,17 +155,22 @@ export async function login(
   }
 
   const data = (await response.json()) as TokenResponse;
-  persistSession(data);
+  persistSession(data, rememberMe);
   return data;
 }
 
 export async function register(
   payload: RegisterPayload
 ): Promise<TokenResponse> {
-  const response = await fetch(`${API_BASE_URL}/auth/register`, {
+  const response = await safeFetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      full_name: payload.full_name.trim(),
+      roll_no: payload.roll_no.trim().toUpperCase(),
+      email: payload.email.trim().toLowerCase(),
+      password: payload.password,
+    }),
   });
 
   if (!response.ok) {
@@ -133,8 +182,52 @@ export async function register(
   }
 
   const data = (await response.json()) as TokenResponse;
-  persistSession(data);
+  persistSession(data, true);
   return data;
+}
+
+export async function forgotPassword(
+  identifier: string
+): Promise<{ message: string }> {
+  const response = await safeFetch(`${API_BASE_URL}/auth/forgot-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier: normalizeIdentifier(identifier) }),
+  });
+
+  if (!response.ok) {
+    const message = await extractApiError(
+      response,
+      "Unable to process password reset request."
+    );
+    throw new Error(message);
+  }
+  return (await response.json()) as { message: string };
+}
+
+export async function resetPassword(payload: {
+  identifier: string;
+  otp: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  const response = await safeFetch(`${API_BASE_URL}/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      identifier: normalizeIdentifier(payload.identifier),
+      otp: payload.otp.trim(),
+      new_password: payload.new_password,
+    }),
+  });
+
+  if (!response.ok) {
+    const message = await extractApiError(
+      response,
+      "Invalid or expired verification code."
+    );
+    throw new Error(message);
+  }
+  return (await response.json()) as { message: string };
 }
 
 export function logout(): void {
@@ -161,7 +254,7 @@ export async function authFetch(
     ? path
     : `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
-  return fetch(url, {
+  return safeFetch(url, {
     ...options,
     headers,
   });
@@ -191,8 +284,8 @@ export function useAuth() {
   }, [syncFromStorage]);
 
   const handleLogin = useCallback(
-    async (identifier: string, password: string) => {
-      const data = await login(identifier, password);
+    async (identifier: string, password: string, options?: LoginOptions) => {
+      const data = await login(identifier, password, options);
       setUser(data.user);
       setIsLoggedIn(true);
       return data;
