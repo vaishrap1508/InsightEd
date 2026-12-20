@@ -1,8 +1,9 @@
 """InsightED FastAPI application entry point."""
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from . import models  # noqa: F401
 from .database import Base, engine
@@ -36,6 +37,14 @@ app.include_router(dashboard.router)
 app.include_router(calendar.router)
 app.include_router(predictions.router)
 app.include_router(career.router)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Something went wrong. Please try again."},
+    )
 
 
 @app.get("/api/v1/health")

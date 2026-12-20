@@ -1,4 +1,4 @@
-"""Authentication routes: register, login (with lockout), and OTP password reset."""
+"""Authentication routes: register, login (with lockout), OTP password reset, and SSO stub."""
 import os
 import secrets
 import smtplib
@@ -11,7 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import LoginAttempt, PasswordReset, Role, Student, User
+from ..models import LoginAttempt, Organization, PasswordReset, Role, Student, User
 from ..schemas import (
     ForgotPasswordIn,
     LoginIn,
@@ -37,11 +37,6 @@ def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def _allowed_email_domains() -> set[str]:
-    raw = os.getenv("ALLOWED_EMAIL_DOMAINS", "hitam.org,insighted.demo")
-    return {d.strip().lower() for d in raw.split(",") if d.strip()}
-
-
 def _serialize_user(user: User) -> UserOut:
     role_str = user.role.value if isinstance(user.role, Role) else str(user.role)
     roll_no = user.student.roll_no if user.student else None
@@ -51,11 +46,13 @@ def _serialize_user(user: User) -> UserOut:
         email=user.email,
         role=role_str,
         roll_no=roll_no,
+        organization_id=user.organization_id,
+        auth_provider=user.auth_provider or "password",
     )
 
 
-def _compute_batch_year(roll_no: str) -> int:
-    if len(roll_no) >= 2 and roll_no[:2].isdigit():
+def _compute_batch_year(roll_no: str | None) -> int:
+    if roll_no and len(roll_no) >= 2 and roll_no[:2].isdigit():
         return 2000 + int(roll_no[:2])
     return datetime.now().year
 
@@ -118,7 +115,7 @@ def _clear_failures(keys: list[str], db: Session) -> None:
     db.commit()
 
 
-def _send_otp_or_log(email: str, identifier: str, otp: str) -> None:
+def _send_otp_or_log(email: str, otp: str) -> None:
     smtp_host = os.getenv("SMTP_HOST", "").strip()
     smtp_user = os.getenv("SMTP_USER", "").strip()
     smtp_pass = os.getenv("SMTP_PASSWORD", "").strip()
@@ -139,13 +136,13 @@ def _send_otp_or_log(email: str, identifier: str, otp: str) -> None:
             server.login(smtp_user, smtp_pass)
             server.send_message(msg)
     else:
-        print(f"[DEV OTP] {identifier} ({email}) -> {otp}", flush=True)
+        print(f"[DEV OTP] {email}: {otp}", flush=True)
 
 
 @router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
     normalized_email = payload.email.strip().lower()
-    normalized_roll = payload.roll_no.strip().upper()
+    normalized_roll = payload.roll_no.strip().upper() if payload.roll_no else None
     cleaned_name = payload.full_name.strip()
 
     if not cleaned_name:
@@ -154,37 +151,46 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
             detail="Full name cannot be empty",
         )
 
-    email_domain = normalized_email.rsplit("@", 1)[-1]
-    if email_domain not in _allowed_email_domains():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Use your official college email",
-        )
-
     existing_email = (
         db.query(User).filter(func.lower(User.email) == normalized_email).first()
     )
     if existing_email:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists",
+            detail="An account with this email already exists. Sign in instead?",
         )
 
-    existing_roll = (
-        db.query(Student).filter(func.upper(Student.roll_no) == normalized_roll).first()
+    if normalized_roll:
+        existing_roll = (
+            db.query(Student).filter(func.upper(Student.roll_no) == normalized_roll).first()
+        )
+        if existing_roll:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This roll number is already registered.",
+            )
+
+    # Auto-link organization if email domain matches a seeded organization
+    email_domain = normalized_email.rsplit("@", 1)[-1]
+    org = (
+        db.query(Organization)
+        .filter(func.lower(Organization.email_domain) == email_domain)
+        .first()
     )
-    if existing_roll:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A student with this roll number is already registered",
-        )
 
+    now = _utcnow_naive()
     user = User(
         email=normalized_email,
         password_hash=hash_password(payload.password),
         full_name=cleaned_name,
         role=Role.student,
         is_active=True,
+        auth_provider="password",
+        organization_id=org.id if org else None,
+        email_verified=False,
+        last_login_at=now,
+        failed_login_count=0,
+        locked_until=None,
     )
     db.add(user)
     db.flush()
@@ -213,7 +219,7 @@ def login(
     if not ident:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email/roll number or password",
+            detail="Incorrect email/roll number or password",
         )
 
     now = _utcnow_naive()
@@ -227,17 +233,32 @@ def login(
         )
 
     user = _find_user_by_identifier(ident, db)
+    if user is not None and user.locked_until and user.locked_until > now:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many attempts. Try again in 15 minutes.",
+        )
 
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
-        locked_now = _record_failure(lock_keys, now, db)
-        if locked_now:
+        user_locked = False
+        if user is not None:
+            if user.locked_until and user.locked_until <= now:
+                user.failed_login_count = 1
+                user.locked_until = None
+            else:
+                user.failed_login_count = (user.failed_login_count or 0) + 1
+            if user.failed_login_count >= LOCKOUT_MAX_ATTEMPTS:
+                user.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
+                user_locked = True
+        ip_locked = _record_failure(lock_keys, now, db)
+        if user_locked or ip_locked:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Too many attempts. Try again in 15 minutes.",
             )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email/roll number or password",
+            detail="Incorrect email/roll number or password",
         )
 
     user_role = user.role.value if isinstance(user.role, Role) else str(user.role)
@@ -247,6 +268,9 @@ def login(
             detail="This account is a student account",
         )
 
+    user.failed_login_count = 0
+    user.locked_until = None
+    user.last_login_at = now
     _clear_failures(lock_keys, db)
 
     expires_minutes = None if payload.remember_me else SESSION_TOKEN_MINUTES
@@ -263,7 +287,6 @@ def forgot_password(
     user = _find_user_by_identifier(ident, db)
 
     if user is not None and user.is_active:
-        # Invalidate any prior unused reset codes for this user
         db.query(PasswordReset).filter(
             PasswordReset.user_id == user.id,
             PasswordReset.used.is_(False),
@@ -279,9 +302,9 @@ def forgot_password(
         )
         db.add(reset_row)
         db.commit()
-        _send_otp_or_log(user.email, ident, otp)
+        _send_otp_or_log(user.email, otp)
 
-    return {"message": "If the account exists, a code has been sent"}
+    return {"message": "If an account exists, we've sent a 6-digit code"}
 
 
 @router.post("/reset-password")
@@ -335,10 +358,21 @@ def reset_password(
 
     reset_row.used = True
     user.password_hash = hash_password(payload.new_password)
+    user.failed_login_count = 0
+    user.locked_until = None
     clear_keys = [f"ident:{user.email.lower()}", f"ip:{_client_ip(request)}"]
     if user.student and user.student.roll_no:
         clear_keys.append(f"ident:{user.student.roll_no.lower()}")
     _clear_failures(clear_keys, db)
-    db.commit()
 
-    return {"message": "Password updated, please sign in"}
+    return {"message": "Password updated. Please sign in."}
+
+
+# TODO: Implement Google Workspace / SAML organization SSO flow
+@router.get("/sso/{provider}")
+def sso_stub(provider: str) -> None:
+    """Placeholder endpoint for future organization SSO login."""
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Not enabled yet",
+    )

@@ -14,10 +14,12 @@ import {
   GraduationCap,
   Eye,
   EyeOff,
+  Check,
+  X,
 } from "lucide-react";
 
-const ALLOWED_DOMAINS = new Set(["hitam.org", "insighted.demo"]);
 const ROLL_REGEX = /^[A-Za-z0-9]{10}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getPasswordStrength(pw: string): {
   score: number;
@@ -52,6 +54,8 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
 
   const strength = useMemo(() => getPasswordStrength(password), [password]);
+  const hasConfirm = confirmPassword.length > 0;
+  const passwordsMatch = hasConfirm && password === confirmPassword;
 
   useEffect(() => {
     if (isLoaded && isLoggedIn) {
@@ -62,19 +66,23 @@ export default function SignupPage() {
   const validateForm = (): string | null => {
     if (!name.trim()) return "Full name is required";
 
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      return "Please enter a valid email address";
+    }
+
     const cleanRoll = rollNo.trim().toUpperCase();
-    if (!ROLL_REGEX.test(cleanRoll)) {
+    if (cleanRoll && !ROLL_REGEX.test(cleanRoll)) {
       return "Roll number must be 10 characters (letters and digits only, e.g. 23E51A05D9)";
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    const parts = cleanEmail.split("@");
-    if (parts.length !== 2 || !ALLOWED_DOMAINS.has(parts[1])) {
-      return "Use your official college email";
-    }
-
-    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-      return "Password must be at least 8 characters with a letter and a number";
+    if (
+      password.length < 8 ||
+      password.length > 64 ||
+      !/[A-Za-z]/.test(password) ||
+      !/\d/.test(password)
+    ) {
+      return "Password must be 8 to 64 characters with at least one letter and one number";
     }
 
     if (password !== confirmPassword) {
@@ -103,14 +111,14 @@ export default function SignupPage() {
     try {
       await register({
         full_name: name.trim(),
-        roll_no: cleanRoll,
+        roll_no: cleanRoll || null,
         email: cleanEmail,
         password,
       });
       router.push("/dashboard");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Unable to create account. Please try again."
+        err instanceof Error ? err.message : "Something went wrong. Please try again."
       );
       setSubmitting(false);
     }
@@ -122,12 +130,15 @@ export default function SignupPage() {
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-[#D2F800] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs text-zinc-400 font-mono tracking-wider">
-            {isLoaded ? "Redirecting to your student dashboard..." : "Checking session..."}
+            {isLoaded ? "Redirecting to your dashboard..." : "Checking session..."}
           </span>
         </div>
       </div>
     );
   }
+
+  const isDuplicateEmailError =
+    error?.toLowerCase().includes("already exists") ?? false;
 
   return (
     <div className="min-h-screen bg-[#0A0C0F] text-white flex flex-col justify-between selection:bg-[#D2F800] selection:text-black">
@@ -155,11 +166,11 @@ export default function SignupPage() {
 
           <div className="mb-6">
             <span className="px-3 py-1 rounded-full bg-[#D2F800]/10 border border-[#D2F800]/20 text-[#D2F800] text-[11px] font-mono uppercase tracking-wider inline-block mb-3">
-              Institutional Onboarding
+              Student Account
             </span>
-            <h1 className="text-2xl font-extrabold tracking-tight">Create Student Account</h1>
+            <h1 className="text-2xl font-extrabold tracking-tight">Create Your Account</h1>
             <p className="text-xs text-zinc-400 mt-1">
-              B.Tech CSE · Semester 7
+              Sign up with your personal or college email address.
             </p>
           </div>
 
@@ -191,13 +202,12 @@ export default function SignupPage() {
                   htmlFor="signup-roll"
                   className="block text-xs font-medium text-zinc-300 mb-1.5"
                 >
-                  University Roll Number
+                  Roll Number <span className="text-zinc-500 font-normal">(optional)</span>
                 </label>
                 <div className="relative">
                   <input
                     id="signup-roll"
                     type="text"
-                    required
                     maxLength={10}
                     value={rollNo}
                     onChange={(e) => setRollNo(e.target.value.toUpperCase())}
@@ -214,7 +224,7 @@ export default function SignupPage() {
                 htmlFor="signup-email"
                 className="block text-xs font-medium text-zinc-300 mb-1.5"
               >
-                Official College Email
+                Email Address
               </label>
               <div className="relative">
                 <input
@@ -223,7 +233,7 @@ export default function SignupPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="23e51a05d9@hitam.org"
+                  placeholder="you@gmail.com or 23e51a05d9@hitam.org"
                   className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                 />
                 <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -244,9 +254,10 @@ export default function SignupPage() {
                     type={showPassword ? "text" : "password"}
                     required
                     minLength={8}
+                    maxLength={64}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="8+ chars, letter & number"
+                    placeholder="8–64 chars, letter & number"
                     className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                   />
                   <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -277,6 +288,7 @@ export default function SignupPage() {
                     id="signup-confirm-password"
                     type={showConfirmPassword ? "text" : "password"}
                     required
+                    maxLength={64}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter password"
@@ -286,7 +298,9 @@ export default function SignupPage() {
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                    aria-label={
+                      showConfirmPassword ? "Hide confirm password" : "Show confirm password"
+                    }
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
                   >
                     {showConfirmPassword ? (
@@ -299,23 +313,46 @@ export default function SignupPage() {
               </div>
             </div>
 
-            {/* Password Strength Bar */}
-            {password.length > 0 && (
+            {/* Password Strength Bar & Live Match Check */}
+            {(password.length > 0 || hasConfirm) && (
               <div className="space-y-1.5">
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[1, 2, 3, 4].map((step) => (
-                    <div
-                      key={step}
-                      className={`h-1.5 rounded-full transition-colors ${
-                        step <= strength.score ? strength.color : "bg-white/10"
-                      }`}
-                    />
-                  ))}
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                  <span>Strength: {strength.label}</span>
-                  <span>Min. 8 chars with letter &amp; number</span>
-                </div>
+                {password.length > 0 && (
+                  <>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[1, 2, 3, 4].map((step) => (
+                        <div
+                          key={step}
+                          className={`h-1.5 rounded-full transition-colors ${
+                            step <= strength.score ? strength.color : "bg-white/10"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                      <span>Strength: {strength.label}</span>
+                      <span>8–64 chars with letter &amp; number</span>
+                    </div>
+                  </>
+                )}
+                {hasConfirm && (
+                  <div
+                    className={`flex items-center gap-1.5 text-[11px] font-medium ${
+                      passwordsMatch ? "text-emerald-400" : "text-rose-400"
+                    }`}
+                  >
+                    {passwordsMatch ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Passwords match</span>
+                      </>
+                    ) : (
+                      <>
+                        <X className="w-3.5 h-3.5" />
+                        <span>Passwords do not match</span>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -324,13 +361,22 @@ export default function SignupPage() {
               disabled={submitting}
               className="w-full py-3.5 px-4 rounded-xl bg-[#D2F800] text-black font-extrabold text-sm shadow-[0_0_24px_-3px_rgba(210,248,0,0.35)] hover:bg-[#c3e600] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <span>{submitting ? "Initializing OS..." : "Create Account & Launch OS"}</span>
+              <span>{submitting ? "Creating account..." : "Create Account & Launch OS"}</span>
               <ArrowRight className="w-4 h-4 stroke-[2.5]" />
             </button>
 
             {error && (
               <p role="alert" className="text-xs font-medium text-rose-400 pt-1 text-center">
-                {error}
+                {isDuplicateEmailError ? (
+                  <>
+                    An account with this email already exists.{" "}
+                    <Link href="/login" className="text-[#D2F800] underline font-semibold">
+                      Sign in instead?
+                    </Link>
+                  </>
+                ) : (
+                  error
+                )}
               </p>
             )}
           </form>

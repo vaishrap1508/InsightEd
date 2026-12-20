@@ -81,10 +81,11 @@ export default function ForgotPasswordPage() {
 
     if (
       newPassword.length < 8 ||
+      newPassword.length > 64 ||
       !/[A-Za-z]/.test(newPassword) ||
       !/\d/.test(newPassword)
     ) {
-      setError("Password must be at least 8 characters with a letter and a number");
+      setError("Password must be 8 to 64 characters with at least one letter and one number");
       return;
     }
 
@@ -231,9 +232,10 @@ export default function ForgotPasswordPage() {
                     type={showPassword ? "text" : "password"}
                     required
                     minLength={8}
+                    maxLength={64}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="8+ chars, letter & number"
+                    placeholder="8–64 chars, letter & number"
                     className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                   />
                   <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -314,7 +316,7 @@ export default function ForgotPasswordPage() {
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <p className="text-sm font-semibold text-emerald-300">
-                {infoMessage || "Password updated, please sign in"}
+                {infoMessage || "Password updated. Please sign in."}
               </p>
               <Link
                 href="/login"

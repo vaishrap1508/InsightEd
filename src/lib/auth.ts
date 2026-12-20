@@ -10,6 +10,8 @@ const AUTH_CHANGE_EVENT = "insighted-auth-change";
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 export const SERVER_UNREACHABLE_MSG =
   "Can't reach the InsightED server. Please try again in a moment.";
+export const SESSION_EXPIRED_MSG =
+  "Your session has expired. Please sign in again.";
 
 export type LoginRoleTab = "student" | "faculty";
 
@@ -19,6 +21,8 @@ export interface AuthUser {
   email: string;
   role: string;
   roll_no?: string | null;
+  organization_id?: number | null;
+  auth_provider?: string;
 }
 
 export interface TokenResponse {
@@ -29,7 +33,7 @@ export interface TokenResponse {
 
 export interface RegisterPayload {
   full_name: string;
-  roll_no: string;
+  roll_no?: string | null;
   email: string;
   password: string;
 }
@@ -90,6 +94,58 @@ export function getStoredUser(): AuthUser | null {
   }
 }
 
+/**
+ * Shared error mapper for all InsightED API requests.
+ */
+export async function handleApiError(response: Response): Promise<string> {
+  if (
+    response.status === 502 ||
+    response.status === 503 ||
+    response.status === 504
+  ) {
+    return SERVER_UNREACHABLE_MSG;
+  }
+  if (response.status === 401) {
+    return "Incorrect email/roll number or password";
+  }
+
+  let body: { detail?: unknown } | null = null;
+  try {
+    body = (await response.json()) as { detail?: unknown };
+  } catch {
+    body = null;
+  }
+
+  if (response.status === 409 && typeof body?.detail === "string") {
+    return body.detail;
+  }
+
+  if (response.status === 422) {
+    if (Array.isArray(body?.detail) && body.detail.length > 0) {
+      const first = body.detail[0] as { msg?: string };
+      if (typeof first?.msg === "string" && first.msg.trim()) {
+        return first.msg.replace(/^Value error,\s*/i, "");
+      }
+    }
+    if (typeof body?.detail === "string" && body.detail.trim()) {
+      return body.detail.replace(/^Value error,\s*/i, "");
+    }
+    return "Please check the highlighted fields and try again.";
+  }
+
+  if (
+    (response.status === 400 ||
+      response.status === 403 ||
+      response.status === 429) &&
+    typeof body?.detail === "string" &&
+    body.detail.trim()
+  ) {
+    return body.detail;
+  }
+
+  return "Something went wrong. Please try again.";
+}
+
 async function safeFetch(url: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
@@ -106,25 +162,6 @@ async function safeFetch(url: string, init: RequestInit): Promise<Response> {
     throw new Error(SERVER_UNREACHABLE_MSG);
   }
   return response;
-}
-
-async function extractApiError(response: Response, fallback: string): Promise<string> {
-  try {
-    const body = await response.json();
-    if (typeof body?.detail === "string") {
-      return body.detail;
-    }
-    if (Array.isArray(body?.detail) && body.detail.length > 0) {
-      return body.detail
-        .map((item: { msg?: string }) =>
-          (item.msg || fallback).replace(/^Value error,\s*/i, "")
-        )
-        .join(", ");
-    }
-  } catch {
-    // Ignore non-JSON error body
-  }
-  return fallback;
 }
 
 export async function login(
@@ -147,11 +184,7 @@ export async function login(
   });
 
   if (!response.ok) {
-    const message = await extractApiError(
-      response,
-      "Invalid email/roll number or password"
-    );
-    throw new Error(message);
+    throw new Error(await handleApiError(response));
   }
 
   const data = (await response.json()) as TokenResponse;
@@ -162,23 +195,21 @@ export async function login(
 export async function register(
   payload: RegisterPayload
 ): Promise<TokenResponse> {
+  const cleanRoll = payload.roll_no?.trim().toUpperCase() || null;
+
   const response = await safeFetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       full_name: payload.full_name.trim(),
-      roll_no: payload.roll_no.trim().toUpperCase(),
+      roll_no: cleanRoll,
       email: payload.email.trim().toLowerCase(),
       password: payload.password,
     }),
   });
 
   if (!response.ok) {
-    const message = await extractApiError(
-      response,
-      "Unable to create account. Please check your details."
-    );
-    throw new Error(message);
+    throw new Error(await handleApiError(response));
   }
 
   const data = (await response.json()) as TokenResponse;
@@ -196,11 +227,7 @@ export async function forgotPassword(
   });
 
   if (!response.ok) {
-    const message = await extractApiError(
-      response,
-      "Unable to process password reset request."
-    );
-    throw new Error(message);
+    throw new Error(await handleApiError(response));
   }
   return (await response.json()) as { message: string };
 }
@@ -221,19 +248,15 @@ export async function resetPassword(payload: {
   });
 
   if (!response.ok) {
-    const message = await extractApiError(
-      response,
-      "Invalid or expired verification code."
-    );
-    throw new Error(message);
+    throw new Error(await handleApiError(response));
   }
   return (await response.json()) as { message: string };
 }
 
-export function logout(): void {
+export function logout(expired = false): void {
   clearSession();
   if (typeof window !== "undefined") {
-    window.location.href = "/login";
+    window.location.href = expired ? "/login?expired=1" : "/login";
   }
 }
 
@@ -254,10 +277,17 @@ export async function authFetch(
     ? path
     : `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
-  return safeFetch(url, {
+  const response = await safeFetch(url, {
     ...options,
     headers,
   });
+
+  if (response.status === 401) {
+    logout(true);
+    throw new Error(SESSION_EXPIRED_MSG);
+  }
+
+  return response;
 }
 
 export function useAuth() {
@@ -303,7 +333,7 @@ export function useAuth() {
   const handleLogout = useCallback(() => {
     setUser(null);
     setIsLoggedIn(false);
-    logout();
+    logout(false);
   }, []);
 
   return {

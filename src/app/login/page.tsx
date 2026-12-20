@@ -1,9 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { LoginRoleTab, normalizeIdentifier, useAuth } from "@/lib/auth";
+import {
+  LoginRoleTab,
+  SESSION_EXPIRED_MSG,
+  normalizeIdentifier,
+  useAuth,
+} from "@/lib/auth";
 import {
   ArrowLeft,
   Sparkles,
@@ -14,10 +19,12 @@ import {
   EyeOff,
   GraduationCap,
   Briefcase,
+  Building2,
 } from "lucide-react";
 
-export default function LoginPage() {
+function LoginFormContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { isLoggedIn, isLoaded, login } = useAuth();
 
   const [roleTab, setRoleTab] = useState<LoginRoleTab>("student");
@@ -27,6 +34,12 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("expired") === "1") {
+      setError(SESSION_EXPIRED_MSG);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (isLoaded && isLoggedIn) {
@@ -51,12 +64,12 @@ export default function LoginPage() {
         roleTab,
         rememberMe,
       });
-      // Redirect by role (faculty route falls back to /dashboard if /faculty is not present)
+      // Redirect by role (/faculty when created, otherwise /dashboard)
       const dest = res.user.role === "faculty" ? "/dashboard" : "/dashboard";
       router.push(dest);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Invalid email/roll number or password"
+        err instanceof Error ? err.message : "Incorrect email/roll number or password"
       );
       setSubmitting(false);
     }
@@ -105,7 +118,7 @@ export default function LoginPage() {
             </span>
             <h1 className="text-2xl font-extrabold tracking-tight">Welcome Back</h1>
             <p className="text-xs text-zinc-400 mt-1">
-              Use your HITAM roll number or college email
+              Sign in with your email address or roll number.
             </p>
           </div>
 
@@ -151,9 +164,7 @@ export default function LoginPage() {
                 htmlFor="login-identifier"
                 className="block text-xs font-medium text-zinc-300 mb-1.5"
               >
-                {roleTab === "faculty"
-                  ? "College email"
-                  : "College email or roll number"}
+                {roleTab === "faculty" ? "College email" : "Email or roll number"}
               </label>
               <div className="relative">
                 <input
@@ -165,7 +176,7 @@ export default function LoginPage() {
                   placeholder={
                     roleTab === "faculty"
                       ? "faculty@insighted.demo"
-                      : "23E51A0599 or 23e51a05d9@hitam.org"
+                      : "you@gmail.com or 23E51A0599"
                   }
                   className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                 />
@@ -251,7 +262,20 @@ export default function LoginPage() {
             )}
           </form>
 
-          <div className="mt-6 text-center text-xs text-zinc-400">
+          {/* TODO: Wire Google Workspace / college SAML SSO via GET /api/v1/auth/sso/{provider} */}
+          <div className="mt-4 pt-4 border-t border-white/[0.06]">
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              className="w-full py-3 px-4 rounded-xl bg-white/[0.03] border border-white/[0.08] text-zinc-500 text-xs font-semibold flex items-center justify-center gap-2 cursor-not-allowed opacity-70"
+            >
+              <Building2 className="w-4 h-4 text-zinc-500" />
+              <span>Continue with your organization (coming soon)</span>
+            </button>
+          </div>
+
+          <div className="mt-5 text-center text-xs text-zinc-400">
             Don&apos;t have an account?{" "}
             <Link href="/signup" className="text-[#D2F800] font-semibold hover:underline">
               Create account
@@ -264,5 +288,19 @@ export default function LoginPage() {
         InsightED Student Success Platform · Academic Year 2026–27
       </footer>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#0A0C0F] flex items-center justify-center">
+          <div className="w-8 h-8 border-2 border-[#D2F800] border-t-transparent rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <LoginFormContent />
+    </Suspense>
   );
 }

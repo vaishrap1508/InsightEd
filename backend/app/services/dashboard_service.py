@@ -102,9 +102,9 @@ def build_profile_dict(user: User, student: Student | None) -> dict[str, Any]:
     semester = student.current_semester if student else 7
     year = max(1, (semester + 1) // 2)
     return {
-        "id": f"stu-{student.roll_no.lower()}" if student else f"usr-{user.id}",
+        "id": f"stu-{student.roll_no.lower()}" if (student and student.roll_no) else f"usr-{user.id}",
         "name": user.full_name,
-        "rollNo": student.roll_no if student else "N/A",
+        "rollNo": (student.roll_no or "N/A") if student else "N/A",
         "branch": (
             "Computer Science & Engineering"
             if (student is None or student.branch == "CSE")

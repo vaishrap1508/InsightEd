@@ -55,18 +55,38 @@ class SkillSource(str, enum.Enum):
     faculty = "faculty"
 
 
-# ---------- Users & profiles ----------
+# ---------- Organizations & Users ----------
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    email_domain: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
+    sso_provider: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    sso_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[Role] = mapped_column(Enum(Role), default=Role.student)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    auth_provider: Mapped[str] = mapped_column(String(30), default="password")
+    organization_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organizations.id"), nullable=True
+    )
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    failed_login_count: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+    organization: Mapped["Organization | None"] = relationship()
     student: Mapped["Student | None"] = relationship(back_populates="user", uselist=False)
     faculty: Mapped["Faculty | None"] = relationship(back_populates="user", uselist=False)
     reminders: Mapped[list["Reminder"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -89,7 +109,7 @@ class Student(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
-    roll_no: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    roll_no: Mapped[str | None] = mapped_column(String(20), unique=True, index=True, nullable=True)
     branch: Mapped[str] = mapped_column(String(40), default="CSE")
     section: Mapped[str | None] = mapped_column(String(5))
     current_semester: Mapped[int] = mapped_column(Integer, default=7)

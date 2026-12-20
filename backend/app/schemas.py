@@ -8,8 +8,8 @@ _ROLL_RE = re.compile(r"^[A-Za-z0-9]{10}$")
 
 
 def _validate_strong_password(value: str) -> str:
-    if len(value) < 8:
-        raise ValueError("Password must be at least 8 characters long")
+    if len(value) < 8 or len(value) > 64:
+        raise ValueError("Password must be 8 to 64 characters long")
     if not re.search(r"[A-Za-z]", value) or not re.search(r"\d", value):
         raise ValueError("Password must contain at least one letter and one number")
     return value
@@ -23,18 +23,24 @@ class UserOut(BaseModel):
     email: EmailStr
     role: str
     roll_no: str | None = None
+    organization_id: int | None = None
+    auth_provider: str = "password"
 
 
 class RegisterIn(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=120)
-    roll_no: str = Field(..., min_length=10, max_length=10)
+    roll_no: str | None = None
     email: EmailStr
-    password: str = Field(..., min_length=8, max_length=128)
+    password: str = Field(..., min_length=8, max_length=64)
 
     @field_validator("roll_no")
     @classmethod
-    def validate_roll_no(cls, value: str) -> str:
+    def validate_roll_no(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         cleaned = value.strip().upper()
+        if not cleaned:
+            return None
         if not _ROLL_RE.match(cleaned):
             raise ValueError("Roll number must be exactly 10 letters or digits")
         return cleaned
@@ -59,7 +65,7 @@ class ForgotPasswordIn(BaseModel):
 class ResetPasswordIn(BaseModel):
     identifier: str = Field(..., min_length=1)
     otp: str = Field(..., min_length=6, max_length=6)
-    new_password: str = Field(..., min_length=8, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=64)
 
     @field_validator("new_password")
     @classmethod
