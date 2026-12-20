@@ -1,4 +1,6 @@
 """InsightED FastAPI application entry point."""
+import logging
+import traceback
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -6,14 +8,43 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import models  # noqa: F401
-from .database import Base, engine
+from .database import Base, SessionLocal, engine
+from .models import Role, Student, User
 from .routers import auth, calendar, career, dashboard, predictions, students
 from .services.prediction_service import load_models
+
+logger = logging.getLogger("insighted")
+
+
+def _backfill_missing_students() -> None:
+    """Ensure every existing student user has a linked Student row."""
+    db = SessionLocal()
+    try:
+        missing = (
+            db.query(User)
+            .outerjoin(Student, Student.user_id == User.id)
+            .filter(User.role == Role.student, Student.id.is_(None))
+            .all()
+        )
+        for u in missing:
+            db.add(
+                Student(
+                    user_id=u.id,
+                    roll_no=None,
+                    batch_year=2023,
+                    current_semester=7,
+                )
+            )
+        if missing:
+            db.commit()
+    finally:
+        db.close()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _backfill_missing_students()
     load_models()
     yield
 
@@ -40,10 +71,12 @@ app.include_router(career.router)
 
 
 @app.exception_handler(Exception)
-async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.error("Unhandled exception on %s %s: %s", request.method, request.url.path, exc)
+    traceback.print_exc()
     return JSONResponse(
         status_code=500,
-        content={"detail": "Something went wrong. Please try again."},
+        content={"detail": "Something went wrong on our side."},
     )
 
 

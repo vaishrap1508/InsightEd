@@ -30,17 +30,20 @@ export const PredictedPerformanceCard: React.FC = () => {
   const [prediction, setPrediction] = useState<RiskPredictionResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRecalculating, setIsRecalculating] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const [formattedTime, setFormattedTime] = useState<string>("—");
 
   const loadPrediction = useCallback(async () => {
     try {
       setIsLoading(true);
+      setHasError(false);
       const res = await getRiskPrediction();
       setPrediction(res);
       setFormattedTime(formatUpdatedTime(res.created_at));
     } catch (err) {
-      console.error("Failed to fetch ML prediction:", err);
-      setPrediction({ status: "insufficient_data" });
+      console.warn("Prediction unavailable right now:", err);
+      setHasError(true);
+      setPrediction(null);
     } finally {
       setIsLoading(false);
     }
@@ -58,6 +61,7 @@ export const PredictedPerformanceCard: React.FC = () => {
   const handleRecalculate = async () => {
     try {
       setIsRecalculating(true);
+      setHasError(false);
       const res = await recalculateRiskPrediction();
       setPrediction(res);
       setFormattedTime(formatUpdatedTime(res.created_at));
@@ -71,7 +75,8 @@ export const PredictedPerformanceCard: React.FC = () => {
         )
         .catch(() => {});
     } catch (err) {
-      console.error("Failed to recalculate prediction:", err);
+      console.warn("Prediction recalculation unavailable:", err);
+      setHasError(true);
     } finally {
       setIsRecalculating(false);
     }
@@ -154,6 +159,17 @@ export const PredictedPerformanceCard: React.FC = () => {
       {isLoading ? (
         <div className="py-6 flex items-center justify-center text-xs text-zinc-400">
           Computing risk profile...
+        </div>
+      ) : hasError ? (
+        <div className="pt-5 pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p className="text-xs text-zinc-400">Prediction unavailable right now</p>
+          <button
+            type="button"
+            onClick={loadPrediction}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-zinc-200 transition-colors cursor-pointer self-start sm:self-center"
+          >
+            Try again
+          </button>
         </div>
       ) : prediction?.status !== "ok" ? (
         <div className="pt-5 pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

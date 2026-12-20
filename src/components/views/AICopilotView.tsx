@@ -92,7 +92,7 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
         setTotalSafeBunks(totalBunks);
       })
       .catch((err) => {
-        console.error("Failed to load AI Copilot telemetry:", err);
+        console.warn("Failed to load AI Copilot telemetry:", err);
       });
     return () => {
       active = false;

@@ -192,7 +192,7 @@ export async function loadReminders(): Promise<ReminderItem[]> {
     }
     return INITIAL_SEED_REMINDERS;
   } catch (err) {
-    console.error("Failed to load reminders from localStorage:", err);
+    console.warn("Failed to load reminders from localStorage:", err);
     return INITIAL_SEED_REMINDERS;
   }
 }
@@ -205,7 +205,7 @@ export async function saveReminders(reminders: ReminderItem[]): Promise<void> {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(reminders));
   } catch (err) {
-    console.error("Failed to save reminders to localStorage:", err);
+    console.warn("Failed to save reminders to localStorage:", err);
   }
 }
 

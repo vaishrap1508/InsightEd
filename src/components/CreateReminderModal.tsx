@@ -246,7 +246,7 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
       setErrors({});
       onClose();
     } catch (err) {
-      console.error("Failed to add reminder:", err);
+      console.warn("Failed to add reminder:", err);
     } finally {
       setIsSubmitting(false);
     }

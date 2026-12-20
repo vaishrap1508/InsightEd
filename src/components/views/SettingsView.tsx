@@ -46,7 +46,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isLightMode }) => {
         }
       })
       .catch((err) => {
-        console.error("Failed to load settings:", err);
+        console.warn("Failed to load settings:", err);
       })
       .finally(() => {
         if (active) setIsLoading(false);

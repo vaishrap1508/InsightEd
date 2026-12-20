@@ -79,7 +79,7 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
         setIsLoading(false);
       })
       .catch((err) => {
-        console.error("Failed to load academic data:", err);
+        console.warn("Failed to load academic data:", err);
         if (active) setIsLoading(false);
       });
     return () => {

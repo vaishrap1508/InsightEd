@@ -5,14 +5,24 @@ Set DATABASE_URL in backend/.env, e.g.
   Local quick start (no setup): sqlite:///./insighted.db
 """
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
-load_dotenv()
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BACKEND_DIR / ".env")
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./insighted.db")
+_DEFAULT_SQLITE = f"sqlite:///{(BACKEND_DIR / 'insighted.db').as_posix()}"
+_RAW_DB_URL = os.getenv("DATABASE_URL", _DEFAULT_SQLITE)
+
+# Ensure relative sqlite:///./... resolves relative to backend/ regardless of CWD
+if _RAW_DB_URL.startswith("sqlite:///./"):
+    rel_file = _RAW_DB_URL.removeprefix("sqlite:///./")
+    DATABASE_URL = f"sqlite:///{(BACKEND_DIR / rel_file).as_posix()}"
+else:
+    DATABASE_URL = _RAW_DB_URL
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)

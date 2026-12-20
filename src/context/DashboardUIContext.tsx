@@ -92,7 +92,7 @@ export const DashboardUIProvider: React.FC<{ children: React.ReactNode }> = ({
         if (isSubscribed) setDashboardData(data);
       })
       .catch((err) => {
-        console.error("Failed to load dashboard summary:", err);
+        console.warn("Failed to load dashboard summary:", err);
       });
 
     return () => {

@@ -99,7 +99,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       })
       .catch((err) => {
-        console.error("Failed to load initial reminders:", err);
+        console.warn("Failed to load initial reminders:", err);
         if (isSubscribed) setIsLoading(false);
       });
 
@@ -146,7 +146,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       await toggleReminderDoneApi(id);
     } catch (err) {
-      console.error("Failed to toggle reminder status:", err);
+      console.warn("Failed to toggle reminder status:", err);
       // Revert if API failed
       const reloaded = await loadReminders();
       setReminders(reloaded);
@@ -160,7 +160,7 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       await deleteReminderApi(id);
     } catch (err) {
-      console.error("Failed to delete reminder:", err);
+      console.warn("Failed to delete reminder:", err);
       const reloaded = await loadReminders();
       setReminders(reloaded);
     }

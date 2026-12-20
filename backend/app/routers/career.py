@@ -75,7 +75,12 @@ async def upload_resume(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    student = _require_student(current_user)
+    if current_user.student is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Resume analysis is available for student accounts only.",
+        )
+    student = current_user.student
     filename = file.filename or "resume.pdf"
     if not filename.lower().endswith(".pdf") and file.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail="Only PDF resumes (.pdf) are supported.")
@@ -120,7 +125,9 @@ def get_latest_resume(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    student = _require_student(current_user)
+    if current_user.student is None:
+        return {"has_resume": False, "resume": None, "status": "not_applicable"}
+    student = current_user.student
     record = get_latest_resume_record(student.id, db)
     if record is None:
         return {"has_resume": False, "resume": None}
@@ -149,7 +156,15 @@ def recommend_careers(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    student = _require_student(current_user)
+    if current_user.student is None:
+        return {
+            "has_resume": False,
+            "has_skills": False,
+            "target_role": None,
+            "recommendations": [],
+            "status": "not_applicable",
+        }
+    student = current_user.student
     latest = get_latest_resume_record(student.id, db)
     resume_text = latest.extracted_text if latest else ""
 
@@ -192,7 +207,17 @@ def get_skills_radar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
-    student = _require_student(current_user)
+    if current_user.student is None:
+        return {
+            "has_skills": False,
+            "has_resume": False,
+            "target_role": None,
+            "role_match_pct": 0.0,
+            "axes": [],
+            "gaps": [],
+            "status": "not_applicable",
+        }
+    student = current_user.student
     latest = get_latest_resume_record(student.id, db)
     resume_text = latest.extracted_text if latest else ""
 

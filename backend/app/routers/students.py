@@ -54,7 +54,10 @@ def update_my_settings(
 ) -> StudentMeOut:
     student = current_user.student
     if student is None:
-        raise HTTPException(status_code=404, detail="Student profile not found")
+        raise HTTPException(
+            status_code=403,
+            detail="Student settings are available for student accounts only.",
+        )
 
     fields_set = payload.model_fields_set
     if "target_role_id" in fields_set:
