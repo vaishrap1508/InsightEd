@@ -10,7 +10,7 @@ import { CreateReminderModal } from "@/components/CreateReminderModal";
 import { ToastNotification } from "@/components/ToastNotification";
 import { RouteScrollToTop } from "@/components/RouteScrollToTop";
 import MobileBottomNav from "@/components/MobileBottomNav";
-import { useAuth } from "@/lib/auth";
+import { logout, useAuth } from "@/lib/auth";
 
 function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   const {
@@ -28,7 +28,13 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
     activeTab,
   } = useDashboardUI();
 
-  const { user } = useAuth();
+  const { user, isLoaded, isLoggedIn } = useAuth();
+
+  // Cookie present but no stored session: go to login instead of showing an empty dashboard.
+  React.useEffect(() => {
+    if (isLoaded && !isLoggedIn) logout();
+  }, [isLoaded, isLoggedIn]);
+
   const { stats } = useReminders();
   const effectiveProfile = React.useMemo(
     () =>

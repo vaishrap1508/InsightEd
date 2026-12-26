@@ -28,6 +28,8 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 LOCKOUT_MAX_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
+# A whole campus can share one IP, so the IP limit is much higher than the account limit.
+IP_LOCKOUT_MAX_ATTEMPTS = 50
 OTP_TTL_MINUTES = 10
 OTP_MAX_ATTEMPTS = 5
 SESSION_TOKEN_MINUTES = 720  # 12 hours when "Remember me" is unchecked
@@ -88,18 +90,25 @@ def _is_locked(keys: list[str], now: datetime, db: Session) -> bool:
 
 def _record_failure(keys: list[str], now: datetime, db: Session) -> bool:
     locked_now = False
+    window_start = now - timedelta(minutes=LOCKOUT_MINUTES)
     for key in keys:
+        is_ip = key.startswith("ip:")
+        limit = IP_LOCKOUT_MAX_ATTEMPTS if is_ip else LOCKOUT_MAX_ATTEMPTS
         rec = db.query(LoginAttempt).filter(LoginAttempt.key == key).first()
         if rec is None:
             rec = LoginAttempt(key=key, failures=1, locked_until=None)
             db.add(rec)
         else:
-            if rec.locked_until and rec.locked_until <= now:
+            lock_expired = rec.locked_until is not None and rec.locked_until <= now
+            # Shared IPs collect unrelated typos all day; only count recent ones.
+            ip_window_passed = is_ip and rec.updated_at < window_start
+            if lock_expired or ip_window_passed:
                 rec.failures = 1
                 rec.locked_until = None
             else:
                 rec.failures += 1
-        if rec.failures >= LOCKOUT_MAX_ATTEMPTS:
+        rec.updated_at = now
+        if rec.failures >= limit:
             rec.locked_until = now + timedelta(minutes=LOCKOUT_MINUTES)
             locked_now = True
     db.commit()
@@ -271,7 +280,8 @@ def login(
     user.failed_login_count = 0
     user.locked_until = None
     user.last_login_at = now
-    _clear_failures(lock_keys, db)
+    # Keep the IP count, or one valid login would reset it for an attacker.
+    _clear_failures([lock_keys[0]], db)
 
     expires_minutes = None if payload.remember_me else SESSION_TOKEN_MINUTES
     token = create_access_token(user.id, user.role, expires_minutes=expires_minutes)
@@ -310,7 +320,6 @@ def forgot_password(
 @router.post("/reset-password")
 def reset_password(
     payload: ResetPasswordIn,
-    request: Request,
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     ident = payload.identifier.strip()
@@ -360,7 +369,7 @@ def reset_password(
     user.password_hash = hash_password(payload.new_password)
     user.failed_login_count = 0
     user.locked_until = None
-    clear_keys = [f"ident:{user.email.lower()}", f"ip:{_client_ip(request)}"]
+    clear_keys = [f"ident:{user.email.lower()}"]
     if user.student and user.student.roll_no:
         clear_keys.append(f"ident:{user.student.roll_no.lower()}")
     _clear_failures(clear_keys, db)

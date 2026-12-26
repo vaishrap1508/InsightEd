@@ -3,3 +3,49 @@
 
 InsightED is an AI-powered educational platform that helps students monitor their academic performance, identify skill gaps, explore career opportunities, and receive personalized learning recommendations through an intelligent and interactive dashboard.
 The platform combines academic analytics, machine learning, career intelligence, and AI-powered guidance into a single modern web application.
+
+
+## Running it locally
+
+You need Node.js 20+ and Python 3.11+. Run these from the project root (macOS/Linux).
+
+**1. Backend (first time only)**
+
+```bash
+cd backend
+python3 -m venv venv
+./venv/bin/pip install -r requirements.txt
+cp .env.example .env        # then set SECRET_KEY
+./venv/bin/python seed_data.py    # demo accounts, subjects, 200 sample students
+./venv/bin/python seed_roles.py   # career roles and skills
+cd ..
+```
+
+**2. Frontend (first time only)**
+
+```bash
+npm install
+cp .env.example .env.local
+```
+
+**3. Start both**
+
+```bash
+npm run dev:all
+```
+
+Open http://localhost:3001.
+
+| Demo account | Login | Password |
+| --- | --- | --- |
+| Student | `aarav@insighted.demo` | `Demo@1234` |
+| Faculty | `faculty@insighted.demo` | `Faculty@1234` |
+
+### Login problems
+
+| Message | What to do |
+| --- | --- |
+| Can't reach the InsightED server | The backend isn't running. Use `npm run dev:all`. |
+| Incorrect email/roll number or password | If it's a demo account, run `seed_data.py` first. |
+| Too many attempts | That account is locked for 15 minutes after 5 wrong passwords. |
+| This account is a student account | Switch to the Student tab. |
