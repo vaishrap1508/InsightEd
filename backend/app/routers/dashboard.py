@@ -33,7 +33,7 @@ def get_dashboard_summary(
     academic = build_academic_summary(student, enrollments)
     header_stats = build_header_stats(db, current_user)
     attendance_split = build_attendance_split(enrollments)
-    weekly_activity = build_weekly_activity(student, enrollments)
+    weekly_activity = build_weekly_activity(student)
     calendar_events = build_calendar_events(db, current_user)
     subjects = build_subjects_list(enrollments, fallback_mentor=profile["mentorName"])
     insights = build_rule_based_insights(student, academic, subjects, db=db)
@@ -80,11 +80,8 @@ def get_attendance_split(
 @router.get("/activity/weekly")
 def get_weekly_activity(
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    student = current_user.student
-    enrollments = get_student_enrollments(db, student)
-    return build_weekly_activity(student, enrollments)
+    return build_weekly_activity(current_user.student)
 
 
 @router.get("/academic/subjects")

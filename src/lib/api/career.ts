@@ -18,6 +18,8 @@ async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<
       const body = await res.json();
       if (typeof body?.detail === "string") {
         message = body.detail;
+      } else if (typeof body?.detail?.[0]?.msg === "string") {
+        message = body.detail[0].msg.replace(/^Value error,\s*/i, "");
       }
     } catch {
       // Ignore parse errors
@@ -69,6 +71,9 @@ export async function updateStudentSettings(payload: {
   target_role_id?: number | null;
   target_cgpa?: number | null;
   attendance_alert_threshold?: number;
+  linkedin_url?: string | null;
+  github_url?: string | null;
+  leetcode_url?: string | null;
 }): Promise<StudentSettings> {
   const res = await authFetch("/students/me/settings", {
     method: "PATCH",

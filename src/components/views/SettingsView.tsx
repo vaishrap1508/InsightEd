@@ -1,14 +1,31 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useDashboardUI } from "@/context/DashboardUIContext";
 import { useReminders } from "@/context/RemindersContext";
 import {
   getCareerRoles,
   getStudentSettings,
   updateStudentSettings,
 } from "@/lib/api/career";
-import { CareerRoleItem } from "@/types/student";
+import { CareerRoleItem, StudentSettings } from "@/types/student";
 import { Check, Save, RotateCcw, Loader2 } from "lucide-react";
+
+const PROFILE_LINKS = [
+  { key: "linkedin_url", label: "LinkedIn", placeholder: "linkedin.com/in/your-name" },
+  { key: "github_url", label: "GitHub", placeholder: "github.com/your-name" },
+  { key: "leetcode_url", label: "LeetCode", placeholder: "leetcode.com/u/your-name" },
+] as const;
+
+type ProfileLinks = Record<(typeof PROFILE_LINKS)[number]["key"], string>;
+
+function toProfileLinks(s?: StudentSettings): ProfileLinks {
+  return {
+    linkedin_url: s?.linkedin_url ?? "",
+    github_url: s?.github_url ?? "",
+    leetcode_url: s?.leetcode_url ?? "",
+  };
+}
 
 interface SettingsViewProps {
   isLightMode: boolean;
@@ -16,6 +33,8 @@ interface SettingsViewProps {
 
 export const SettingsView: React.FC<SettingsViewProps> = ({ isLightMode }) => {
   const { showToast } = useReminders();
+  const { refreshDashboard } = useDashboardUI();
+  const [links, setLinks] = useState<ProfileLinks>(toProfileLinks());
   const [roles, setRoles] = useState<CareerRoleItem[]>([]);
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
   const [targetCgpa, setTargetCgpa] = useState("8.50");
@@ -30,6 +49,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isLightMode }) => {
       .then(([rolesList, me]) => {
         if (!active) return;
         setRoles(rolesList);
+        setLinks(toProfileLinks(me));
         setSelectedRoleId(
           me.target_role_id !== null && me.target_role_id !== undefined
             ? String(me.target_role_id)
@@ -76,7 +96,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isLightMode }) => {
         target_role_id: parsedRoleId,
         target_cgpa: parsedCgpa,
         attendance_alert_threshold: parsedThreshold,
+        linkedin_url: links.linkedin_url.trim() || null,
+        github_url: links.github_url.trim() || null,
+        leetcode_url: links.leetcode_url.trim() || null,
       });
+      setLinks(toProfileLinks(updated));
+      refreshDashboard();
       setSelectedRoleId(
         updated.target_role_id !== null && updated.target_role_id !== undefined
           ? String(updated.target_role_id)
@@ -92,7 +117,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isLightMode }) => {
         setAttendanceAlertThreshold(String(updated.attendance_alert_threshold));
       }
       setIsSaved(true);
-      showToast("Settings saved! Target role and alert thresholds updated.");
+      showToast("Settings saved!");
       setTimeout(() => setIsSaved(false), 2000);
     } catch (err) {
       const msg =
@@ -221,6 +246,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isLightMode }) => {
               disabled={isLoading}
               className="w-full accent-[#D2F800] h-2 bg-zinc-700 rounded-lg cursor-pointer"
             />
+          </div>
+
+          {/* Profile Links */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {PROFILE_LINKS.map(({ key, label, placeholder }) => (
+              <div key={key}>
+                <label
+                  htmlFor={key}
+                  className={`block text-xs font-bold uppercase tracking-wider mb-2 ${
+                    isLightMode ? "text-zinc-700" : "text-zinc-300"
+                  }`}
+                >
+                  {label}
+                </label>
+                <input
+                  id={key}
+                  type="text"
+                  inputMode="url"
+                  value={links[key]}
+                  placeholder={placeholder}
+                  onChange={(e) =>
+                    setLinks((prev) => ({ ...prev, [key]: e.target.value }))
+                  }
+                  disabled={isLoading}
+                  className={`w-full px-4 py-3 rounded-2xl text-xs font-semibold focus:outline-none focus:border-[#D2F800] border transition-colors placeholder:text-zinc-500 ${
+                    isLightMode
+                      ? "bg-[#F7FAF9] border-[#E1E8E6] text-black"
+                      : "bg-[#1A1D24] border-white/[0.08] text-white"
+                  }`}
+                />
+              </div>
+            ))}
           </div>
 
           {/* Planned Integrations */}

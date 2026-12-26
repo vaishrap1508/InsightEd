@@ -16,7 +16,7 @@ export interface ReminderItem {
 }
 
 const STORAGE_KEY = "insighted_reminders_v1";
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
 /**
  * Initial seed reminders used only when NEXT_PUBLIC_USE_MOCK=true.

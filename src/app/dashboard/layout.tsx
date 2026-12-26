@@ -75,7 +75,7 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
       case "ai-advisor":
         return {
           title: "AI Advisor Suite",
-          subtitle: "Autonomous student copilot & specialized career mentors",
+          subtitle: "Answers from your attendance, marks and resume",
         };
       case "services":
         return {
@@ -186,13 +186,12 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         subjects={dashboardData.subjects}
-        defaultDate="2026-11-10"
         isLightMode={isLightMode}
       />
 
       <ToastNotification />
 
-      <MobileBottomNav />
+      <MobileBottomNav onOpenProfile={() => setIsProfileOpen(true)} />
     </div>
   );
 }

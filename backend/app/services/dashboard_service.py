@@ -18,9 +18,6 @@ SUBJECT_FACULTY_MAP: dict[str, str] = {
     "HS701": "Adv. Sneha Kulkarni",
 }
 
-DEFAULT_AVATAR_URL = (
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
-)
 TOTAL_DEGREE_CREDITS = 160
 TARGET_WEEKLY_HOURS = 34.0
 
@@ -112,11 +109,15 @@ def build_profile_dict(user: User, student: Student | None) -> dict[str, Any]:
         ),
         "year": year,
         "semester": semester,
-        "section": student.section or "A" if student else "A",
+        "section": (student.section or "—") if student else "—",
         "email": user.email,
         "mentorName": mentor_name,
-        "avatarUrl": DEFAULT_AVATAR_URL,
+        "avatarUrl": None,
         "isOnline": user.is_active,
+        "batchYear": student.batch_year if student else None,
+        "linkedinUrl": student.linkedin_url if student else None,
+        "githubUrl": student.github_url if student else None,
+        "leetcodeUrl": student.leetcode_url if student else None,
     }
 
 
@@ -251,7 +252,7 @@ def build_academic_summary(
         "totalCredits": TOTAL_DEGREE_CREDITS,
         "assignmentsSubmitted": assignments_submitted,
         "assignmentsPending": assignments_pending,
-        "certificationsCount": 5 if credits_earned >= 120 else 0,
+        "certificationsCount": 0,
         "weeklyStudyHours": round(student.weekly_study_hours or 0.0, 1),
         "hasAcademicData": True,
         "priorCredits": prior_credits,
@@ -260,15 +261,11 @@ def build_academic_summary(
 
 
 def build_weekly_activity(
-    student: Student | None, enrollments: list[Enrollment]
+    student: Student | None,
 ) -> dict[str, Any]:
-    if student is None or (len(enrollments) == 0 and not student.weekly_study_hours):
-        return {"percent": 0, "changeFromLastWeek": "0.0%"}
-
-    hours = student.weekly_study_hours or 0.0
+    hours = (student.weekly_study_hours or 0.0) if student else 0.0
     percent = min(100, round(100.0 * hours / TARGET_WEEKLY_HOURS)) if hours > 0 else 0
-    delta = "+4.5%" if hours >= 20.0 else ("+1.2%" if hours > 0 else "0.0%")
-    return {"percent": percent, "changeFromLastWeek": delta}
+    return {"percent": percent, "hours": round(hours, 1), "targetHours": TARGET_WEEKLY_HOURS}
 
 
 def build_header_stats(db: Session, user: User) -> dict[str, Any]:
@@ -479,7 +476,9 @@ def build_rule_based_insights(
     if att_pct < threshold:
         attended = lowest_att_sub["attendedClasses"]
         held = lowest_att_sub["totalClasses"]
-        needed = max(1, math.ceil((0.75 * held - attended) / 0.25)) if held > 0 else 1
+        # Classes needed in a row so that (attended + n) / (held + n) >= threshold
+        needed = max(1, math.ceil((threshold * held - 100 * attended) / (100 - threshold)))
+        status = "below the mandatory 75%" if att_pct < 75 else f"below your {threshold}% alert"
         insights.append(
             {
                 "id": "ins-3",
@@ -487,8 +486,8 @@ def build_rule_based_insights(
                 "tag": "Attendance Warning",
                 "title": f"{lowest_att_sub['name']} Below {threshold}%",
                 "message": (
-                    f"Attendance in {lowest_att_sub['name']} is {att_pct}%. "
-                    f"Attend the next {needed} consecutive classes to cross the 75% floor."
+                    f"Attendance in {lowest_att_sub['name']} is {att_pct}%, {status}. "
+                    f"Attend the next {needed} class{'es' if needed != 1 else ''} in a row to reach {threshold}%."
                 ),
                 "metric": f"Need +{needed}",
                 "module": "Attendance & Safe Bunk",

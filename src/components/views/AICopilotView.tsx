@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { getAcademicSummary, getEnrolledSubjects } from "@/lib/api/dashboard";
-import { AcademicSummary } from "@/types/student";
+import { getLatestResume, getStudentSettings } from "@/lib/api/career";
+import { AdvisorData, advisorReply, safeBunks } from "@/lib/advisorReplies";
 import {
   Sparkles,
   Send,
@@ -17,35 +18,28 @@ interface ChatMessage {
   text: string;
   timestamp: string;
   persona?: string;
-  badges?: string[];
 }
 
-function buildInitialMessages(firstName: string): ChatMessage[] {
-  return [
-    {
-      id: "msg-1",
-      sender: "ai",
-      text: `Hello ${firstName}! I am your InsightED AI Success Copilot. I have real-time access to your academic transcripts, attendance logs, and resume ATS telemetry. How can I guide you today?`,
-      timestamp: "10:14 AM",
-      persona: "Academic Advisor",
-      badges: ["Transcripts Synced", "ATS Calibrated"],
-    },
-    {
-      id: "msg-2",
-      sender: "user",
-      text: "How can I ensure my cumulative CGPA crosses 9.00 by the end of this semester?",
-      timestamp: "10:15 AM",
-    },
-    {
-      id: "msg-3",
-      sender: "ai",
-      text: "Based on your registered credits and current cumulative CGPA:\n\n1. You need an SGPA of **9.40 or above** this semester.\n2. **The High-Yield Path**: Maintain strong marks in high-credit core subjects and elevate mid-term scores with assignment buffers.\n3. **Attendance Safety**: Keep each subject above the mandatory 75% university condonation threshold.",
-      timestamp: "10:16 AM",
-      persona: "Academic Advisor",
-      badges: ["CGPA Simulation", "Action Plan"],
-    },
-  ];
+function timeNow(): string {
+  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
+
+function buildGreeting(firstName: string): ChatMessage {
+  return {
+    id: "greeting",
+    sender: "ai",
+    text: `Hello ${firstName}! I can answer questions about your attendance, CGPA target, mid marks and resume, using your InsightED records.`,
+    timestamp: "",
+    persona: "Academic Advisor",
+  };
+}
+
+const EMPTY_DATA: AdvisorData = {
+  summary: null,
+  subjects: [],
+  resume: null,
+  settings: null,
+};
 
 interface AICopilotViewProps {
   isLightMode: boolean;
@@ -53,104 +47,72 @@ interface AICopilotViewProps {
 
 export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => {
   const { user } = useAuth();
-  const firstName = (user?.full_name || "Aarav Sharma").split(" ")[0] || "Student";
+  const firstName = (user?.full_name || "Student").split(" ")[0];
 
-  const [messages, setMessages] = useState<ChatMessage[]>(() =>
-    buildInitialMessages(firstName)
-  );
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuery, setInputQuery] = useState("");
-  const [summary, setSummary] = useState<AcademicSummary | null>(null);
-  const [totalSafeBunks, setTotalSafeBunks] = useState<number | null>(null);
-
-  useEffect(() => {
-    setMessages((prev) =>
-      prev.map((m, i) =>
-        i === 0
-          ? {
-              ...m,
-              text: `Hello ${firstName}! I am your InsightED AI Success Copilot. I have real-time access to your academic transcripts, attendance logs, and resume ATS telemetry. How can I guide you today?`,
-            }
-          : m
-      )
-    );
-  }, [firstName]);
+  const [data, setData] = useState<AdvisorData>(EMPTY_DATA);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    Promise.all([getAcademicSummary(), getEnrolledSubjects()])
-      .then(([sum, subs]) => {
-        if (!active) return;
-        setSummary(sum);
-        const totalBunks = subs.reduce((acc, s) => {
-          const b =
-            s.safeBunkCount ??
-            (s.totalClasses > 0
-              ? Math.max(0, Math.floor(s.attendedClasses / 0.75 - s.totalClasses))
-              : 0);
-          return acc + b;
-        }, 0);
-        setTotalSafeBunks(totalBunks);
-      })
-      .catch((err) => {
-        console.warn("Failed to load AI Copilot telemetry:", err);
+    Promise.allSettled([
+      getAcademicSummary(),
+      getEnrolledSubjects(),
+      getLatestResume(),
+      getStudentSettings(),
+    ]).then(([summary, subjects, resume, settings]) => {
+      if (!active) return;
+      setData({
+        summary: summary.status === "fulfilled" ? summary.value : null,
+        subjects: subjects.status === "fulfilled" ? subjects.value : [],
+        resume: resume.status === "fulfilled" ? resume.value.resume : null,
+        settings: settings.status === "fulfilled" ? settings.value : null,
       });
+      setIsLoading(false);
+    });
     return () => {
       active = false;
     };
   }, []);
 
+  // Keep the newest answer in view without scrolling the whole page
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (messages.length === 0) return;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages]);
+
+  const { summary, subjects, resume } = data;
+  const hasRecords = subjects.length > 0;
+  const emptyLabel = isLoading ? "Loading..." : "No academic records yet";
+  const totalSafeBunks = subjects.reduce((sum, s) => sum + safeBunks(s), 0);
+  const subjectsBelow75 = subjects.filter((s) => s.attendancePercent < 75).length;
+
   const promptSuggestions = [
-    "Simulate impact of O grade in Compilers",
-    "Analyze resume for Google SWE intern drive",
-    "How many safe bunks do I have left this week?",
-    "Give me a 2-week Raft consensus project plan",
+    "How many classes can I safely miss?",
+    "What SGPA do I need for my target CGPA?",
+    "Which subjects have my lowest marks?",
+    "How can I improve my resume score?",
   ];
 
   const handleSendMessage = (textToSend?: string) => {
-    const q = textToSend || inputQuery;
-    if (!q.trim()) return;
+    const q = (textToSend || inputQuery).trim();
+    if (!q || isLoading) return;
 
-    const userMsg: ChatMessage = {
-      id: `usr-${Date.now()}`,
-      sender: "user",
-      text: q,
-      timestamp: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInputQuery("");
-
-    // Simulated responsive intelligence answer
-    setTimeout(() => {
-      let reply = "";
-      if (q.toLowerCase().includes("resume") || q.toLowerCase().includes("google")) {
-        reply =
-          "Your current ATS score for Google SWE is **94/100**. Your single-column format is fully parsed. To reach 98%, incorporate metrics on latency reduction and add the missing 'gRPC' protocol keyword in your Distributed Systems project description.";
-      } else if (q.toLowerCase().includes("safe bunk") || q.toLowerCase().includes("attendance")) {
-        reply =
-          "Your overall attendance is **88.4%**. You have **5 safe bunks** remaining in Distributed Systems, **8 in Machine Learning**, and **1 in Compilers**. Recommendation: Do not miss Compilers this Thursday.";
-      } else {
-        reply =
-          "I have logged your request to your InsightED AI Copilot stream. Your semester projections indicate strong momentum—maintaining your current sprint tempo puts you in the top 4% of your engineering cohort.";
-      }
-
-      const aiMsg: ChatMessage = {
-        id: `ai-${Date.now()}`,
+    const stamp = Date.now();
+    setMessages((prev) => [
+      ...prev,
+      { id: `usr-${stamp}`, sender: "user", text: q, timestamp: timeNow() },
+      {
+        id: `ai-${stamp}`,
         sender: "ai",
-        text: reply,
-        timestamp: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+        text: advisorReply(q, data),
+        timestamp: timeNow(),
         persona: "Academic Advisor",
-        badges: ["InsightED Dynamic Telemetry"],
-      };
-
-      setMessages((prev) => [...prev, aiMsg]);
-    }, 700);
+      },
+    ]);
+    setInputQuery("");
   };
 
   return (
@@ -170,14 +132,14 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                 isLightMode ? "text-[#010101]" : "text-white"
               }`}
             >
-              Autonomous Academic Mentor
+              Academic Advisor
             </h2>
             <p
               className={`text-sm font-medium mt-1 ${
                 isLightMode ? "text-[#5E6161]" : "text-zinc-400"
               }`}
             >
-              Context-aware personal copilot trained on your curriculum, grades, syllabus, and dream career benchmarks.
+              Quick answers worked out from your own attendance, marks and resume.
             </p>
           </div>
         </div>
@@ -194,8 +156,8 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
           }`}
         >
           {/* Scrollable Message List */}
-          <div className="flex-1 overflow-y-auto pr-2 flex flex-col gap-4">
-            {messages.map((m) => {
+          <div ref={listRef} className="flex-1 overflow-y-auto pr-2 flex flex-col gap-4">
+            {[buildGreeting(firstName), ...messages].map((m) => {
               const isAi = m.sender === "ai";
               return (
                 <div
@@ -234,19 +196,6 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                       </div>
                     )}
                     {m.text}
-
-                    {m.badges && (
-                      <div className="flex flex-wrap gap-1.5 mt-2.5 pt-2 border-t border-white/[0.05]">
-                        {m.badges.map((b, idx) => (
-                          <span
-                            key={idx}
-                            className="text-[9px] font-bold px-2 py-0.5 rounded bg-[#D2F800]/15 text-[#D2F800]"
-                          >
-                            ✓ {b}
-                          </span>
-                        ))}
-                      </div>
-                    )}
                   </div>
                 </div>
               );
@@ -277,7 +226,7 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSendMessage()}
-              placeholder="Ask anything about grades, ATS keywords, safe bunks, or system design..."
+              placeholder="Ask about attendance, CGPA, marks or your resume..."
               className={`flex-1 px-4 py-3 rounded-2xl text-xs font-medium focus:outline-none focus:border-[#D2F800] border transition-colors ${
                 isLightMode
                   ? "bg-[#F7FAF9] border-[#E1E8E6] text-black"
@@ -309,7 +258,7 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                   isLightMode ? "text-[#010101]" : "text-white"
                 }`}
               >
-                Live Student Telemetry
+                Your Snapshot
               </h3>
             </div>
 
@@ -324,12 +273,12 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                 <span className="text-zinc-500 text-xs">Current Cumulative CGPA</span>
                 <div className="text-xl font-extrabold text-white mt-0.5 flex items-baseline justify-between">
                   <span className={isLightMode ? "text-black" : "text-white"}>
-                    {summary?.hasAcademicData === false
-                      ? "No academic records yet"
-                      : `${(summary?.cgpa ?? 8.74).toFixed(2)} / 10.0`}
+                    {summary?.cgpa ? `${summary.cgpa.toFixed(2)} / 10.0` : emptyLabel}
                   </span>
                   <span className="text-xs text-[#D2F800]">
-                    {summary?.hasAcademicData === false ? "—" : "Top 4%"}
+                    {data.settings?.target_cgpa
+                      ? `Target ${data.settings.target_cgpa.toFixed(2)}`
+                      : ""}
                   </span>
                 </div>
               </div>
@@ -344,16 +293,14 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                 <span className="text-zinc-500 text-xs">Attendance Compliance</span>
                 <div className="text-xl font-extrabold text-white mt-0.5 flex items-baseline justify-between">
                   <span className="text-emerald-400">
-                    {summary?.hasAcademicData === false
-                      ? "No academic records yet"
-                      : `${summary?.attendancePercent ?? 84.8}%`}
+                    {hasRecords ? `${summary?.attendancePercent ?? 0}%` : emptyLabel}
                   </span>
                   <span className="text-xs text-zinc-400">
-                    {summary?.hasAcademicData === false
-                      ? "—"
-                      : (summary?.attendancePercent ?? 84.8) >= 75
-                      ? ">75% Safe"
-                      : "<75% Risk"}
+                    {!hasRecords
+                      ? ""
+                      : (summary?.attendancePercent ?? 0) >= 75
+                      ? "Above 75%"
+                      : "Below 75%"}
                   </span>
                 </div>
               </div>
@@ -367,8 +314,16 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
               >
                 <span className="text-zinc-500 text-xs">ATS Resume Readiness</span>
                 <div className="text-xl font-extrabold text-white mt-0.5 flex items-baseline justify-between">
-                  <span className="text-[#D2F800]">94 / 100</span>
-                  <span className="text-xs text-purple-400">Tier-1 Cleared</span>
+                  <span className="text-[#D2F800]">
+                    {resume
+                      ? `${resume.ats_score} / 100`
+                      : isLoading
+                      ? "Loading..."
+                      : "No resume yet"}
+                  </span>
+                  <span className="text-xs text-purple-400">
+                    {resume?.target_role_title ?? ""}
+                  </span>
                 </div>
               </div>
 
@@ -382,32 +337,20 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
                 <span className="text-zinc-500 text-xs">Safe Bunks Remaining</span>
                 <div className="text-xl font-extrabold text-white mt-0.5 flex items-baseline justify-between">
                   <span className={isLightMode ? "text-black" : "text-white"}>
-                    {summary?.hasAcademicData === false
-                      ? "No academic records yet"
-                      : `${totalSafeBunks ?? 31} Classes`}
+                    {hasRecords ? `${totalSafeBunks} Classes` : emptyLabel}
                   </span>
-                  <span className="text-xs text-emerald-400">
-                    {summary?.hasAcademicData === false ? "—" : "Zero Risk"}
+                  <span
+                    className={`text-xs ${
+                      subjectsBelow75 > 0 ? "text-amber-400" : "text-emerald-400"
+                    }`}
+                  >
+                    {hasRecords ? `${subjectsBelow75} subjects below 75%` : ""}
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Active Context Status */}
-          <div
-            className={`p-3.5 rounded-2xl border flex items-center justify-between mt-4 ${
-              isLightMode
-                ? "bg-[#F7FAF9] border-[#E1E8E6] text-zinc-600"
-                : "bg-[#1A1D24] border-white/[0.05] text-zinc-400"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs font-semibold">Real-time Telemetry Synced</span>
-            </div>
-            <span className="text-[10px] font-mono text-zinc-500">Sem 6 Core</span>
-          </div>
         </div>
       </div>
     </div>

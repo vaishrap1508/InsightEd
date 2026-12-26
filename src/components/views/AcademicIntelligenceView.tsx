@@ -2,12 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import { getAcademicSummary, getEnrolledSubjects } from "@/lib/api/dashboard";
+import { useDashboardUI } from "@/context/DashboardUIContext";
 import { AcademicSummary, SubjectCourse as ApiSubjectCourse } from "@/types/student";
 import {
   AlertTriangle,
   CheckCircle2,
   Sliders,
-  ChevronDown,
   Calendar,
 } from "lucide-react";
 
@@ -31,6 +31,8 @@ const gradeLetterMap: { [key: number]: string } = {
   8: "A (Very Good)",
   7: "B+ (Good)",
   6: "B (Above Average)",
+  5: "C (Average)",
+  4: "P (Pass)",
 };
 
 function mapApiSubjects(apiSubjects: ApiSubjectCourse[]): SubjectCourse[] {
@@ -67,7 +69,8 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
   const [subjects, setSubjects] = useState<SubjectCourse[]>([]);
   const [summary, setSummary] = useState<AcademicSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedSemester] = useState("Semester 7 (Current)");
+  const { dashboardData } = useDashboardUI();
+  const semester = dashboardData.profile.semester;
 
   useEffect(() => {
     let active = true;
@@ -113,6 +116,9 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
           totalCreditsForCgpa
         ).toFixed(2)
       : "0.00";
+
+  const currentCgpa = summary?.cgpa ?? 0;
+  const sgpaDelta = Number(projectedSGPA) - currentCgpa;
 
   const handleGradePointChange = (code: string, newPoint: number) => {
     setSubjects((prev) =>
@@ -173,8 +179,7 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
               }`}
             >
               <Calendar className="w-4 h-4 text-[#D2F800]" />
-              <span className="text-xs font-bold">{selectedSemester}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+              <span className="text-xs font-bold">{semester ? `Semester ${semester} (Current)` : "Current semester"}</span>
             </div>
           </div>
         </div>
@@ -195,9 +200,14 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
               </span>
               <span className="text-xs font-bold text-zinc-400">/ 10.0</span>
             </div>
-            <span className="text-[11px] text-emerald-400 font-semibold mt-1 flex items-center gap-1">
-              <span>+0.28 vs Sem 5</span>
-              <span>↗</span>
+            <span
+              className={`text-[11px] font-semibold mt-1 ${
+                hasAcademicData && sgpaDelta < 0 ? "text-amber-400" : "text-emerald-400"
+              }`}
+            >
+              {hasAcademicData
+                ? `${sgpaDelta >= 0 ? "+" : ""}${sgpaDelta.toFixed(2)} vs current CGPA`
+                : "No academic records yet"}
             </span>
           </div>
 
@@ -208,7 +218,7 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
                 : "bg-[#1A1D24] border-white/[0.05]"
             }`}
           >
-            <span className="text-xs text-zinc-500 font-medium">Cumulative CGPA</span>
+            <span className="text-xs text-zinc-500 font-medium">Projected CGPA</span>
             <div className="flex items-baseline gap-2 mt-1">
               <span
                 className={`text-3xl font-extrabold tabular-nums ${
@@ -220,7 +230,9 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
               <span className="text-xs font-bold text-zinc-400">/ 10.0</span>
             </div>
             <span className="text-[11px] text-zinc-400 font-semibold mt-1">
-              Top 4% Branch Rank
+              {hasAcademicData
+                ? `Current CGPA ${currentCgpa.toFixed(2)}`
+                : "No academic records yet"}
             </span>
           </div>
 
@@ -353,10 +365,10 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
 
                 {/* Slider bar */}
                 <div className="flex items-center gap-4 mt-3">
-                  <span className="text-xs font-semibold text-zinc-500">6 (B)</span>
+                  <span className="text-xs font-semibold text-zinc-500">4</span>
                   <input
                     type="range"
-                    min="6"
+                    min="4"
                     max="10"
                     step="1"
                     value={sub.gradePoint}
@@ -371,7 +383,7 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
                 {/* Micro syllabus progress */}
                 <div className="flex items-center justify-between text-[11px] text-zinc-500 mt-3 pt-2 border-t border-white/[0.04]">
                   <span>Syllabus covered: {sub.syllabusCovered}%</span>
-                  <span>Predicted End-Sem: 88-92/100</span>
+                  <span>Internal average: {sub.currentInternalMarks ?? 0}/30</span>
                 </div>
               </div>
             ))}

@@ -44,7 +44,7 @@ export const CalendarTasksCard: React.FC<CalendarTasksCardProps> = ({
   // Selected date components
   const [selectedY, selectedM, selectedD] = useMemo(() => {
     const parts = (selectedDate || todayDate).split("-").map(Number);
-    return [parts[0] || 2026, (parts[1] || 11) - 1, parts[2] || 10];
+    return [parts[0], parts[1] - 1, parts[2]];
   }, [selectedDate, todayDate]);
 
   // View date (month/year) being navigated in calendar view
@@ -310,9 +310,9 @@ export const CalendarTasksCard: React.FC<CalendarTasksCardProps> = ({
                 }`}
               >
                 {/* Left side: Time, Category Tag with colored dot, and Details */}
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex flex-col shrink-0">
-                    <div className="flex items-center gap-1.5">
+                <div className="flex flex-col gap-1 min-w-0 flex-1">
+                  <div className="order-2 flex flex-col gap-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-bold text-white tabular-nums">
                         {timeDisplay}
                       </span>
@@ -326,13 +326,13 @@ export const CalendarTasksCard: React.FC<CalendarTasksCardProps> = ({
                         {reminder.category}
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#D2F800] font-medium truncate max-w-[130px]">
+                    <span className="text-[11px] text-[#D2F800] font-medium truncate">
                       {subtitle}
                     </span>
                   </div>
 
                   <span
-                    className={`text-sm font-semibold tracking-tight ml-1 truncate ${
+                    className={`order-1 text-sm font-semibold tracking-tight leading-snug line-clamp-2 break-words ${
                       reminder.done
                         ? "line-through text-zinc-500"
                         : "text-zinc-200"
@@ -350,8 +350,9 @@ export const CalendarTasksCard: React.FC<CalendarTasksCardProps> = ({
                     onClick={(e) =>
                       handleDeleteWithConfirm(reminder.id, reminder.title, e)
                     }
-                    className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
+                    className="md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
                     title="Delete reminder"
+                    aria-label="Delete reminder"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

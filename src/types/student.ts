@@ -13,8 +13,12 @@ export interface StudentProfile {
   section: string;
   email: string;
   mentorName: string;
-  avatarUrl: string;
+  avatarUrl: string | null;
   isOnline: boolean;
+  batchYear?: number | null;
+  linkedinUrl?: string | null;
+  githubUrl?: string | null;
+  leetcodeUrl?: string | null;
 }
 
 export interface AcademicSummary {
@@ -45,7 +49,8 @@ export interface AttendanceSplit {
 
 export interface WeeklyActivity {
   percent: number;
-  changeFromLastWeek: string;
+  hours: number;
+  targetHours: number;
 }
 
 export type CalendarEventType =
@@ -208,6 +213,9 @@ export interface StudentSettings {
   target_role_title?: string | null;
   target_cgpa?: number | null;
   attendance_alert_threshold?: number | null;
+  linkedin_url?: string | null;
+  github_url?: string | null;
+  leetcode_url?: string | null;
 }
 
 /**

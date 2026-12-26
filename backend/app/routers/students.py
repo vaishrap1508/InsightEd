@@ -73,6 +73,10 @@ def update_my_settings(
     if "attendance_alert_threshold" in fields_set and payload.attendance_alert_threshold is not None:
         student.attendance_alert_threshold = payload.attendance_alert_threshold
 
+    for link_field in ("linkedin_url", "github_url", "leetcode_url"):
+        if link_field in fields_set:
+            setattr(student, link_field, getattr(payload, link_field))
+
     db.commit()
     db.refresh(student)
     return _serialize_student_me(current_user)

@@ -4,7 +4,7 @@ Run from backend/:
     python seed_data.py
 """
 import random
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import func
 
@@ -72,6 +72,9 @@ AARAV_RECORDS = {
         "th_held": 28, "th_att": 21, "lab_held": 0, "lab_att": 0,
     },
 }
+
+# Written around this day; seeding shifts them so the demo calendar starts today.
+REMINDERS_BASE_DATE = date(2026, 11, 10)
 
 AARAV_REMINDERS = [
     {
@@ -292,13 +295,13 @@ def seed_all() -> None:
                     enr.attendance.lab_attended = rec["lab_att"]
 
             # Seed Aarav's calendar reminders idempotently
+            shift: timedelta = date.today() - REMINDERS_BASE_DATE
             for rem in AARAV_REMINDERS:
                 exists = (
                     db.query(Reminder)
                     .filter(
                         Reminder.user_id == aarav_user.id,
                         Reminder.title == rem["title"],
-                        Reminder.date == rem["date"],
                     )
                     .first()
                 )
@@ -309,7 +312,7 @@ def seed_all() -> None:
                             user_id=aarav_user.id,
                             title=rem["title"],
                             category=rem["category"],
-                            date=rem["date"],
+                            date=rem["date"] + shift,
                             start_time=rem["start_time"],
                             end_time=rem["end_time"],
                             subject_id=subj_id,

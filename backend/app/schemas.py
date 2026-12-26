@@ -1,8 +1,9 @@
 """Pydantic v2 request/response schemas for InsightED API."""
 import re
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationInfo, field_validator
 
 _ROLL_RE = re.compile(r"^[A-Za-z0-9]{10}$")
 
@@ -101,3 +102,30 @@ class StudentSettingsUpdateIn(BaseModel):
     target_role_id: int | None = None
     target_cgpa: float | None = Field(default=None, ge=0.0, le=10.0)
     attendance_alert_threshold: int | None = Field(default=None, ge=50, le=95)
+    linkedin_url: str | None = Field(default=None, max_length=255)
+    github_url: str | None = Field(default=None, max_length=255)
+    leetcode_url: str | None = Field(default=None, max_length=255)
+
+    @field_validator("linkedin_url", "github_url", "leetcode_url")
+    @classmethod
+    def validate_profile_url(cls, value: str | None, info: ValidationInfo) -> str | None:
+        """Accept only links on the matching site; add https:// when it is missing."""
+        cleaned = (value or "").strip()
+        if not cleaned:
+            return None
+        if "://" not in cleaned:
+            cleaned = f"https://{cleaned}"
+        site = f"{info.field_name.removesuffix('_url')}.com"
+        message = f"Enter a full {site} profile link"
+        try:
+            parsed = urlparse(cleaned)
+            host = (parsed.hostname or "").lower()
+        except ValueError as exc:
+            raise ValueError(message) from exc
+        if (
+            parsed.scheme not in ("http", "https")
+            or (host != site and not host.endswith(f".{site}"))
+            or not parsed.path.strip("/")
+        ):
+            raise ValueError(message)
+        return cleaned

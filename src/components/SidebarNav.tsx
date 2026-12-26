@@ -58,8 +58,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 }) => {
   const pathname = usePathname();
   const shouldReduceMotion = useReducedMotion();
-  const studentName = profile?.name || "Aarav Sharma";
-  const studentRoll = profile?.rollNo || "23E51A05D9";
+  const studentName = profile?.name || "Student";
+  const studentRoll = profile?.rollNo || "—";
   const initials = studentName
     .split(" ")
     .map((n) => n[0])

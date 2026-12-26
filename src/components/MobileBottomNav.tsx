@@ -12,7 +12,7 @@
  *      or add "hidden md:flex" to SidebarNav's root element.
  *   3. Add bottom padding to <main> so content is not hidden behind the bar:
  *      className="... pb-24 md:pb-0"
- *   4. Render <MobileBottomNav /> once, inside the providers, after <main>.
+ *   4. Render <MobileBottomNav onOpenProfile={...} /> once, inside the providers, after <main>.
  */
 
 import { useEffect, useState } from "react";
@@ -30,6 +30,7 @@ import {
   School,
   Settings,
   TrendingUp,
+  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -56,7 +57,11 @@ function isActive(pathname: string, href: string) {
   return href === "/dashboard" ? pathname === href : pathname.startsWith(href);
 }
 
-export default function MobileBottomNav() {
+export default function MobileBottomNav({
+  onOpenProfile,
+}: {
+  onOpenProfile: () => void;
+}) {
   const pathname = usePathname() ?? "/dashboard";
   const [moreOpen, setMoreOpen] = useState(false);
   const moreActive = MORE.some((item) => isActive(pathname, item.href));
@@ -126,6 +131,19 @@ export default function MobileBottomNav() {
                     </li>
                   );
                 })}
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onOpenProfile();
+                    }}
+                    className="flex w-full flex-col items-center gap-2 rounded-2xl border border-white/5 bg-white/5 px-2 py-4 text-xs font-medium text-white/70 transition-colors active:bg-white/10"
+                  >
+                    <UserRound size={22} />
+                    Profile
+                  </button>
+                </li>
               </ul>
             </motion.div>
           </>

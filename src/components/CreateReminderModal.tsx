@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { CalendarEvent, CalendarEventType, SubjectCourse } from "@/types/student";
-import { mockEnrolledSubjects } from "@/lib/mock/dashboard";
 import {
   REMINDER_CATEGORIES,
   REMINDER_CATEGORY_CONFIG,
@@ -18,16 +17,16 @@ interface CreateReminderModalProps {
   onClose: () => void;
   onSubmit?: (event: Omit<CalendarEvent, "id">) => Promise<void> | void;
   subjects?: SubjectCourse[];
-  defaultDate?: string;
   isLightMode?: boolean;
 }
+
+const NO_SUBJECTS: SubjectCourse[] = [];
 
 export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
   isOpen,
   onClose,
   onSubmit,
-  subjects = mockEnrolledSubjects,
-  defaultDate = "2026-11-10",
+  subjects = NO_SUBJECTS,
   isLightMode = false,
 }) => {
   const { addReminder, showToast, selectedDate } = useReminders();
@@ -35,18 +34,14 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
   // Always-shown fields state
   const [category, setCategory] = useState<CalendarEventType>("class");
   const [title, setTitle] = useState("");
-  const [date, setDate] = useState(defaultDate);
+  const [date, setDate] = useState(selectedDate);
 
   // Sync date with selectedDate when modal opens
   useEffect(() => {
     if (isOpen) {
-      if (selectedDate) {
-        setDate(selectedDate);
-      } else {
-        setDate(defaultDate);
-      }
+      setDate(selectedDate);
     }
-  }, [isOpen, selectedDate, defaultDate]);
+  }, [isOpen, selectedDate]);
 
   // Dynamic category-specific field values
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
@@ -68,7 +63,7 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       // Initialize subject dropdown default if available
-      const defaultSubject = subjectOptions[0]?.value || "Computer Vision (CS702)";
+      const defaultSubject = subjectOptions[0]?.value ?? "";
       setFieldValues((prev) => {
         const next = { ...prev };
         if (!next.subject && activeCategoryConfig.fields.some((f) => f.key === "subject")) {
@@ -378,7 +373,8 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
                   </div>
 
                   {/* Render based on field type */}
-                  {field.type === "select" ? (
+                  {field.type === "select" &&
+                  !(field.isSubjectDropdown && subjectOptions.length === 0) ? (
                     <select
                       value={value}
                       onChange={(e) =>
@@ -432,7 +428,10 @@ export const CreateReminderModal: React.FC<CreateReminderModalProps> = ({
                       onChange={(e) =>
                         handleFieldChange(field.key, e.target.value)
                       }
-                      placeholder={field.placeholder}
+                      placeholder={
+                        field.placeholder ??
+                        (field.isSubjectDropdown ? "Subject name" : undefined)
+                      }
                       className={`w-full px-3.5 py-2.5 rounded-xl bg-white/5 border text-white text-sm focus:outline-none transition-colors placeholder:text-zinc-500 ${
                         fieldError
                           ? "border-rose-500/80 focus:border-rose-500"
