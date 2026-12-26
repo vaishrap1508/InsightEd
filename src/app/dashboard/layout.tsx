@@ -11,7 +11,7 @@ import { ToastNotification } from "@/components/ToastNotification";
 import { RouteScrollToTop } from "@/components/RouteScrollToTop";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import { useRouter } from "next/navigation";
-import { logout, useAuth } from "@/lib/auth";
+import { homePath, logout, useAuth } from "@/lib/auth";
 
 function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   const {
@@ -31,14 +31,15 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
 
   const router = useRouter();
   const { user, isLoaded, isLoggedIn } = useAuth();
-  const isFaculty = user?.role === "faculty";
+  const home = homePath(user?.role);
+  const isStaff = home !== "/dashboard";
 
   // Cookie present but no stored session: go to login instead of showing an empty dashboard.
   React.useEffect(() => {
     if (!isLoaded) return;
     if (!isLoggedIn) logout();
-    else if (isFaculty) router.replace("/faculty");
-  }, [isLoaded, isLoggedIn, isFaculty, router]);
+    else if (isStaff) router.replace(home);
+  }, [isLoaded, isLoggedIn, isStaff, home, router]);
 
   const { stats } = useReminders();
   const effectiveProfile = React.useMemo(
@@ -108,8 +109,8 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
 
   const headerInfo = getHeaderInfo();
 
-  // Faculty have their own area; don't flash an empty student dashboard.
-  if (isFaculty) return <div className="min-h-screen bg-[#090A0E]" />;
+  // Faculty and admins have their own areas; don't flash an empty student dashboard.
+  if (isStaff) return <div className="min-h-screen bg-[#090A0E]" />;
 
   return (
     <div

@@ -45,6 +45,7 @@ export interface LoginOptions {
 
 /** Landing page after sign-in for each role. */
 export function homePath(role?: string): string {
+  if (role === "admin") return "/admin";
   return role === "faculty" ? "/faculty" : "/dashboard";
 }
 

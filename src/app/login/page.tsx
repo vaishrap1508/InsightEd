@@ -153,7 +153,7 @@ function LoginFormContent() {
               }`}
             >
               <Briefcase className="w-3.5 h-3.5" />
-              <span>Faculty</span>
+              <span>Faculty / Admin</span>
             </button>
           </div>
 

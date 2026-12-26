@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Loader2, Save, Trash2, Upload, UserPlus } from "lucide-react";
+import { BUTTON, errorText, INPUT, Notice, NoticeBox, plural, PRIMARY_BUTTON } from "@/components/staff/ui";
 import {
   addStudents,
   ClassDetail,
@@ -25,22 +26,12 @@ import {
 } from "@/lib/classRecords";
 
 type Drafts = Record<number, Draft>;
-type Notice = { kind: "ok" | "error"; lines: string[] };
 
 const RISK_STYLES = {
   low: "bg-emerald-500/15 text-emerald-400",
   medium: "bg-amber-500/15 text-amber-400",
   high: "bg-rose-500/15 text-rose-400",
 };
-
-const BUTTON =
-  "inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/[0.04] text-xs font-semibold text-zinc-200 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed";
-const INPUT =
-  "rounded-xl bg-[#1A1D24] border border-white/10 px-3 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D2F800]";
-
-const errorText = (err: unknown) =>
-  err instanceof Error ? err.message : "Something went wrong. Please try again.";
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export default function FacultyPage() {
   const [classes, setClasses] = useState<ClassSummary[] | null>(null);
@@ -286,20 +277,7 @@ export default function FacultyPage() {
         ))}
       </div>
 
-      {notice && (
-        <div
-          role={notice.kind === "error" ? "alert" : "status"}
-          className={`px-4 py-3 rounded-2xl border text-xs font-medium ${
-            notice.kind === "ok"
-              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-              : "bg-amber-500/10 border-amber-500/30 text-amber-200"
-          }`}
-        >
-          {notice.lines.map((line, i) => (
-            <p key={i} className="break-words">{line}</p>
-          ))}
-        </div>
-      )}
+      <NoticeBox notice={notice} />
 
       {!detail && !notice && (
         <div className="py-20 flex justify-center">
@@ -532,7 +510,7 @@ export default function FacultyPage() {
                   type="button"
                   onClick={handleSave}
                   disabled={isBusy || !hasChanges || invalidCount > 0}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D2F800] text-black text-xs font-bold hover:bg-[#c3e600] disabled:opacity-40 disabled:cursor-not-allowed"
+                  className={PRIMARY_BUTTON}
                 >
                   {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   Save changes

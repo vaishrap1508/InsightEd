@@ -56,6 +56,20 @@ def seed() -> None:
             )
             print(f"Created demo faculty: {second_email}")
 
+        # Demo admin: manages faculty accounts, classes and student records
+        admin_email = "admin@insighted.demo"
+        if db.query(User).filter(func.lower(User.email) == admin_email).first() is None:
+            db.add(
+                User(
+                    email=admin_email,
+                    password_hash=hash_password("Admin@1234"),
+                    full_name="College Admin",
+                    role=Role.admin,
+                    is_active=True,
+                )
+            )
+            print(f"Created demo admin: {admin_email}")
+
         # 2. Demo Student User
         student_email = "aarav@insighted.demo"
         student_roll = "23E51A0599"

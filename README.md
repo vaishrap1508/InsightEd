@@ -41,9 +41,15 @@ Open http://localhost:3001.
 | Student | `aarav@insighted.demo` | `Demo@1234` |
 | Faculty (Neural Networks, Computer Vision) | `faculty@insighted.demo` | `Faculty@1234` |
 | Faculty (the other four subjects) | `priya@insighted.demo` | `Faculty@1234` |
+| Admin | `admin@insighted.demo` | `Admin@1234` |
 
-Already set up before? Run `cd backend && ./venv/bin/python seed_data.py` once more to give the
-faculty accounts their classes. It resets Aarav's demo marks and attendance.
+Already set up before? Run `cd backend && ./venv/bin/python seed_data.py` once more to add the
+staff accounts and their classes. It resets Aarav's demo marks and attendance.
+
+### Setting up classes
+
+Sign in as admin on the Faculty / Admin tab to add faculty accounts and subjects, assign classes, and
+edit students' section, semester, CGPA, credits and backlogs.
 
 ### Entering marks and attendance
 

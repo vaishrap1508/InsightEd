@@ -157,3 +157,78 @@ class ClassRecordsIn(BaseModel):
 
 class AddStudentsIn(BaseModel):
     roll_nos: list[str] = Field(min_length=1, max_length=100)
+
+
+# ---------- Admin ----------
+_SECTION_RE = re.compile(r"^[A-Z0-9]{1,5}$")
+
+
+def _clean_section(value: str) -> str:
+    cleaned = value.strip().upper()
+    if not _SECTION_RE.match(cleaned):
+        raise ValueError("Section must be 1 to 5 letters or digits, like A")
+    return cleaned
+
+
+def _clean_text(value: str) -> str:
+    cleaned = " ".join(value.split())
+    if not cleaned:
+        raise ValueError("Fill in all the required fields")
+    return cleaned
+
+
+class FacultyCreateIn(BaseModel):
+    full_name: str = Field(max_length=120)
+    email: EmailStr
+    password: str
+    department: str = Field(default="CSE", max_length=80)
+    designation: str | None = Field(default=None, max_length=80)
+
+    _clean = field_validator("full_name", "department")(_clean_text)
+    _password = field_validator("password")(_validate_strong_password)
+
+
+class FacultyStatusIn(BaseModel):
+    is_active: bool
+
+
+class SubjectCreateIn(BaseModel):
+    code: str = Field(max_length=20)
+    name: str = Field(max_length=120)
+    credits: int = Field(ge=1, le=10)
+    semester: int = Field(ge=1, le=8)
+    has_lab: bool = False
+
+    _clean = field_validator("code", "name")(_clean_text)
+
+
+class ClassCreateIn(BaseModel):
+    subject_id: int
+    section: str
+    faculty_id: int
+
+    _section = field_validator("section")(_clean_section)
+
+
+class ClassTeacherIn(BaseModel):
+    faculty_id: int
+
+
+class StudentRecordIn(BaseModel):
+    """Only the fields that are sent get changed."""
+
+    student_id: int
+    section: str | None = None
+    current_semester: int = Field(default=7, ge=1, le=8)
+    cgpa: float | None = Field(default=None, ge=0, le=10, allow_inf_nan=False)
+    credits_earned: int = Field(default=0, ge=0, le=160)
+    active_backlogs: int = Field(default=0, ge=0, le=60)
+
+    @field_validator("section")
+    @classmethod
+    def clean_section(cls, value: str | None) -> str | None:
+        return _clean_section(value) if value and value.strip() else None
+
+
+class StudentRecordsIn(BaseModel):
+    rows: list[StudentRecordIn] = Field(min_length=1, max_length=200)

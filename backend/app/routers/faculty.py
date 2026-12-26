@@ -2,7 +2,6 @@
 
 Every route is limited to the classes assigned to the signed-in faculty member.
 """
-import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -21,9 +20,7 @@ from ..models import (
 )
 from ..schemas import AddStudentsIn, ClassRecordIn, ClassRecordsIn
 from ..security import require_role
-from ..services.prediction_service import predict
-
-logger = logging.getLogger("insighted")
+from ..services.prediction_service import refresh_predictions
 
 router = APIRouter(prefix="/api/v1/faculty", tags=["faculty"])
 require_faculty = require_role("faculty")
@@ -84,21 +81,6 @@ def _has_records(enrollment: Enrollment) -> bool:
         (marks and any(getattr(marks, f) is not None for f in MARK_FIELDS))
         or (attendance and any(getattr(attendance, f) for f in ATTENDANCE_FIELDS))
     )
-
-
-def _refresh_risk(db: Session, students: list[Student]) -> bool:
-    """Recalculate risk. Records are already saved, so a model error must not fail the request."""
-    try:
-        for student in students:
-            if predict(db, student)["status"] != "ok":
-                # No mid marks left, so an older prediction no longer means anything.
-                db.query(Prediction).filter(Prediction.student_id == student.id).delete()
-                db.commit()
-        return True
-    except Exception:
-        db.rollback()
-        logger.exception("Risk recalculation failed after saving class records")
-        return False
 
 
 def _class_summary(assignment: ClassAssignment, enrollments: list[Enrollment]) -> dict[str, Any]:
@@ -166,7 +148,7 @@ def get_class(
         e.student for e in enrollments if e.student_id not in known and _has_records(e)
     ]
     if missing:
-        _refresh_risk(db, missing)
+        refresh_predictions(db, missing)
     return _class_detail(db, assignment)
 
 
@@ -213,7 +195,7 @@ def save_records(
 
     students = [enrollments[sid].student for sid in {r.student_id for r in payload.rows}]
     db.commit()
-    risk_updated = _refresh_risk(db, students)
+    risk_updated = refresh_predictions(db, students)
     db.expire_all()
     return {**_class_detail(db, assignment), "riskUpdated": risk_updated}
 
