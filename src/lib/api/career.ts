@@ -11,7 +11,7 @@ import {
   StudentSettings,
 } from "@/types/student";
 
-async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<T> {
+export async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<T> {
   if (!res.ok) {
     let message = fallbackMsg;
     try {

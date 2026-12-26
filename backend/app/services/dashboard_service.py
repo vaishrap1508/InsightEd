@@ -140,12 +140,14 @@ def build_subjects_list(
         att_pct = round(100.0 * attended / held, 1) if held > 0 else 0.0
         safe_absences = max(0, math.floor(attended / 0.75 - held)) if held > 0 else 0
 
-        mid_avg = 0
+        mid_avg = None
         if mks:
             if mks.mid1 is not None and mks.mid2 is not None:
                 mid_avg = round((mks.mid1 + mks.mid2) / 2.0)
             elif mks.mid1 is not None:
                 mid_avg = round(mks.mid1)
+            elif mks.mid2 is not None:
+                mid_avg = round(mks.mid2)
 
         result.append(
             {
@@ -159,7 +161,7 @@ def build_subjects_list(
                 "currentInternalMarks": mid_avg,
                 "maxInternalMarks": 30,
                 "safeBunkCount": safe_absences,
-                "gradePoint": enr.grade_point if enr.grade_point is not None else 8,
+                "gradePoint": enr.grade_point,
                 "syllabusCovered": round(enr.syllabus_covered_pct or 0.0),
             }
         )
@@ -192,6 +194,7 @@ def build_academic_summary(
             "certificationsCount": 0,
             "weeklyStudyHours": round(student.weekly_study_hours or 0.0, 1) if student else 0.0,
             "hasAcademicData": False,
+            "hasAttendanceData": False,
             "priorCredits": 0,
             "priorCgpa": 0.0,
         }
@@ -255,6 +258,7 @@ def build_academic_summary(
         "certificationsCount": 0,
         "weeklyStudyHours": round(student.weekly_study_hours or 0.0, 1),
         "hasAcademicData": True,
+        "hasAttendanceData": total_held > 0,
         "priorCredits": prior_credits,
         "priorCgpa": cgpa,
     }
@@ -386,12 +390,14 @@ def build_rule_based_insights(
             )
 
     # 1. Academic insight from real internal marks & computed SGPA/CGPA
-    lowest_marks_sub = min(subjects, key=lambda s: s["currentInternalMarks"])
+    marked = [s for s in subjects if s["currentInternalMarks"] is not None]
+    lowest_marks_sub = min(marked, key=lambda s: s["currentInternalMarks"]) if marked else None
+    all_graded = all(s["gradePoint"] is not None for s in subjects)
     cgpa = summary["cgpa"]
     total_cur_credits = sum(s["credits"] for s in subjects)
     cur_sgpa = (
-        sum(s["credits"] * s.get("gradePoint", 8) for s in subjects) / total_cur_credits
-        if total_cur_credits > 0
+        sum(s["credits"] * s["gradePoint"] for s in subjects) / total_cur_credits
+        if total_cur_credits > 0 and all_graded
         else cgpa
     )
     prior_credits = summary.get("priorCredits", 0)
@@ -404,7 +410,9 @@ def build_rule_based_insights(
     cgpa_delta = round(projected_cgpa - cgpa, 2)
     delta_label = f"{cgpa_delta:+.2f} CGPA" if cgpa_delta != 0 else f"SGPA {cur_sgpa:.2f}"
 
-    if lowest_marks_sub["currentInternalMarks"] < 18:
+    if lowest_marks_sub is None:
+        pass
+    elif lowest_marks_sub["currentInternalMarks"] < 18:
         insights.append(
             {
                 "id": "ins-1",
@@ -420,7 +428,7 @@ def build_rule_based_insights(
                 "module": "Academic Intelligence",
             }
         )
-    else:
+    elif all_graded:
         insights.append(
             {
                 "id": "ins-1",
@@ -438,7 +446,9 @@ def build_rule_based_insights(
         )
 
     # 2. Career insight from real CGPA & active backlogs
-    if cgpa >= 8.0 and summary["activeBacklogs"] == 0:
+    if cgpa <= 0:
+        pass
+    elif cgpa >= 8.0 and summary["activeBacklogs"] == 0:
         insights.append(
             {
                 "id": "ins-2",
@@ -470,7 +480,10 @@ def build_rule_based_insights(
         )
 
     # 3. Attendance insight from real attendance & safe absences (warn at or near 75% floor)
-    lowest_att_sub = min(subjects, key=lambda s: s["attendancePercent"])
+    with_classes = [s for s in subjects if s["totalClasses"] > 0]
+    if not with_classes:
+        return insights
+    lowest_att_sub = min(with_classes, key=lambda s: s["attendancePercent"])
     safe_bunks = lowest_att_sub["safeBunkCount"]
     att_pct = lowest_att_sub["attendancePercent"]
     if att_pct < threshold:

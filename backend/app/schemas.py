@@ -3,7 +3,7 @@ import re
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationInfo, field_validator, model_validator
 
 _ROLL_RE = re.compile(r"^[A-Za-z0-9]{10}$")
 
@@ -129,3 +129,31 @@ class StudentSettingsUpdateIn(BaseModel):
         ):
             raise ValueError(message)
         return cleaned
+
+
+# ---------- Faculty records ----------
+class ClassRecordIn(BaseModel):
+    """One student's marks and attendance in a class. Null marks mean 'not entered yet'."""
+
+    student_id: int
+    mid1: float | None = Field(default=None, ge=0, le=30, allow_inf_nan=False)
+    mid2: float | None = Field(default=None, ge=0, le=30, allow_inf_nan=False)
+    assignment: float | None = Field(default=None, ge=0, le=10, allow_inf_nan=False)
+    theory_held: int = Field(default=0, ge=0, le=300)
+    theory_attended: int = Field(default=0, ge=0, le=300)
+    lab_held: int = Field(default=0, ge=0, le=300)
+    lab_attended: int = Field(default=0, ge=0, le=300)
+
+    @model_validator(mode="after")
+    def check_attended(self) -> "ClassRecordIn":
+        if self.theory_attended > self.theory_held or self.lab_attended > self.lab_held:
+            raise ValueError("Classes attended can't be more than classes held")
+        return self
+
+
+class ClassRecordsIn(BaseModel):
+    rows: list[ClassRecordIn] = Field(min_length=1, max_length=300)
+
+
+class AddStudentsIn(BaseModel):
+    roll_nos: list[str] = Field(min_length=1, max_length=100)

@@ -39,7 +39,17 @@ Open http://localhost:3001.
 | Demo account | Login | Password |
 | --- | --- | --- |
 | Student | `aarav@insighted.demo` | `Demo@1234` |
-| Faculty | `faculty@insighted.demo` | `Faculty@1234` |
+| Faculty (Neural Networks, Computer Vision) | `faculty@insighted.demo` | `Faculty@1234` |
+| Faculty (the other four subjects) | `priya@insighted.demo` | `Faculty@1234` |
+
+Already set up before? Run `cd backend && ./venv/bin/python seed_data.py` once more to give the
+faculty accounts their classes. It resets Aarav's demo marks and attendance.
+
+### Entering marks and attendance
+
+Sign in on the Faculty tab, pick a class and fill in the table, or download the CSV, edit it and
+upload it. Nothing is stored until you press **Save changes**. Blank CSV cells leave the existing
+value as it is. New students must sign up with their roll number first; then add them to the class.
 
 ### Login problems
 

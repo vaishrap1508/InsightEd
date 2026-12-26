@@ -12,6 +12,7 @@ from app import models  # noqa: F401
 from app.database import Base, SessionLocal, engine
 from app.models import (
     Attendance,
+    ClassAssignment,
     Enrollment,
     Faculty,
     Marks,
@@ -189,6 +190,38 @@ LAST_NAMES = [
 ]
 
 
+# Which demo faculty account teaches which subjects (to sections A, B and C)
+CLASS_TEACHERS = {
+    "faculty@insighted.demo": ["CS701", "CS702"],
+    "priya@insighted.demo": ["CS703", "CS704", "CS705", "HS701"],
+}
+
+
+def seed_class_assignments(db, subject_map: dict[str, Subject]) -> None:
+    for email, codes in CLASS_TEACHERS.items():
+        teacher = db.query(User).filter(func.lower(User.email) == email).first()
+        if teacher is None or teacher.faculty is None:
+            continue
+        for code in codes:
+            for section in ("A", "B", "C"):
+                exists = (
+                    db.query(ClassAssignment)
+                    .filter(
+                        ClassAssignment.subject_id == subject_map[code].id,
+                        ClassAssignment.section == section,
+                    )
+                    .first()
+                )
+                if exists is None:
+                    db.add(
+                        ClassAssignment(
+                            faculty_id=teacher.faculty.id,
+                            subject_id=subject_map[code].id,
+                            section=section,
+                        )
+                    )
+
+
 def seed_all() -> None:
     random.seed(42)
     Base.metadata.create_all(bind=engine)
@@ -210,6 +243,8 @@ def seed_all() -> None:
                 subj.semester = item["semester"]
                 subj.has_lab = item["has_lab"]
             subject_map[subj.code] = subj
+
+        seed_class_assignments(db, subject_map)
 
         # 2. Locate demo faculty & Aarav Sharma
         faculty_user = (

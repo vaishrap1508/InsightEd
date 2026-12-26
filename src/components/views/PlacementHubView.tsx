@@ -177,8 +177,8 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
     fileInputRef.current?.click();
   };
 
-  const hasAcademicData = academicSummary?.hasAcademicData ?? false;
   const studentCgpa = academicSummary?.cgpa ?? 0;
+  const hasAcademicData = (academicSummary?.hasAcademicData ?? false) && studentCgpa > 0;
   const studentBacklogs = academicSummary?.activeBacklogs ?? 0;
   const eligibleCount = hasAcademicData
     ? companyDrives.filter(

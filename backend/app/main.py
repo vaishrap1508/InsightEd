@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from . import models  # noqa: F401
 from .database import Base, SessionLocal, engine
 from .models import Role, Student, User
-from .routers import auth, calendar, career, dashboard, predictions, students
+from .routers import auth, calendar, career, dashboard, faculty, predictions, students
 from .services.prediction_service import load_models
 
 logger = logging.getLogger("insighted")
@@ -68,6 +68,7 @@ app.include_router(dashboard.router)
 app.include_router(calendar.router)
 app.include_router(predictions.router)
 app.include_router(career.router)
+app.include_router(faculty.router)
 
 
 @app.exception_handler(Exception)

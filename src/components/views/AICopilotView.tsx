@@ -84,10 +84,12 @@ export const AICopilotView: React.FC<AICopilotViewProps> = ({ isLightMode }) => 
   }, [messages]);
 
   const { summary, subjects, resume } = data;
-  const hasRecords = subjects.length > 0;
-  const emptyLabel = isLoading ? "Loading..." : "No academic records yet";
+  const hasRecords = subjects.some((s) => s.totalClasses > 0);
+  const emptyLabel = isLoading ? "Loading..." : "No records yet";
   const totalSafeBunks = subjects.reduce((sum, s) => sum + safeBunks(s), 0);
-  const subjectsBelow75 = subjects.filter((s) => s.attendancePercent < 75).length;
+  const subjectsBelow75 = subjects.filter(
+    (s) => s.totalClasses > 0 && s.attendancePercent < 75
+  ).length;
 
   const promptSuggestions = [
     "How many classes can I safely miss?",

@@ -24,6 +24,7 @@ export interface StudentProfile {
 export interface AcademicSummary {
   cgpa: number;
   attendancePercent: number;
+  hasAttendanceData?: boolean;
   activeBacklogs: number;
   creditsEarned: number;
   totalCredits: number;
@@ -90,10 +91,11 @@ export interface SubjectCourse {
   attendancePercent: number;
   attendedClasses: number;
   totalClasses: number;
-  currentInternalMarks: number;
+  /** Average mid marks, or null when none are entered yet. */
+  currentInternalMarks: number | null;
   maxInternalMarks: number;
   safeBunkCount?: number;
-  gradePoint?: number;
+  gradePoint?: number | null;
   syllabusCovered?: number;
 }
 

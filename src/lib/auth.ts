@@ -43,6 +43,11 @@ export interface LoginOptions {
   rememberMe?: boolean;
 }
 
+/** Landing page after sign-in for each role. */
+export function homePath(role?: string): string {
+  return role === "faculty" ? "/faculty" : "/dashboard";
+}
+
 export function normalizeIdentifier(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";

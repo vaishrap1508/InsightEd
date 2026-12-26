@@ -10,6 +10,7 @@ import { CreateReminderModal } from "@/components/CreateReminderModal";
 import { ToastNotification } from "@/components/ToastNotification";
 import { RouteScrollToTop } from "@/components/RouteScrollToTop";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import { useRouter } from "next/navigation";
 import { logout, useAuth } from "@/lib/auth";
 
 function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
@@ -28,12 +29,16 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
     activeTab,
   } = useDashboardUI();
 
+  const router = useRouter();
   const { user, isLoaded, isLoggedIn } = useAuth();
+  const isFaculty = user?.role === "faculty";
 
   // Cookie present but no stored session: go to login instead of showing an empty dashboard.
   React.useEffect(() => {
-    if (isLoaded && !isLoggedIn) logout();
-  }, [isLoaded, isLoggedIn]);
+    if (!isLoaded) return;
+    if (!isLoggedIn) logout();
+    else if (isFaculty) router.replace("/faculty");
+  }, [isLoaded, isLoggedIn, isFaculty, router]);
 
   const { stats } = useReminders();
   const effectiveProfile = React.useMemo(
@@ -102,6 +107,9 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   };
 
   const headerInfo = getHeaderInfo();
+
+  // Faculty have their own area; don't flash an empty student dashboard.
+  if (isFaculty) return <div className="min-h-screen bg-[#090A0E]" />;
 
   return (
     <div

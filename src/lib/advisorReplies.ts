@@ -13,7 +13,7 @@ export interface AdvisorData {
 }
 
 const NO_RECORDS =
-  "Your marks and attendance haven't been added yet, so I can't answer that. Once your subjects are recorded I can.";
+  "The records needed for that haven't been added yet. I can answer once your faculty enter them.";
 
 export function safeBunks(s: SubjectCourse): number {
   if (s.safeBunkCount !== undefined) return s.safeBunkCount;
@@ -22,7 +22,8 @@ export function safeBunks(s: SubjectCourse): number {
     : 0;
 }
 
-function attendanceReply({ summary, subjects }: AdvisorData): string {
+function attendanceReply({ summary, subjects: all }: AdvisorData): string {
+  const subjects = all.filter((s) => s.totalClasses > 0);
   if (subjects.length === 0) return NO_RECORDS;
   const lines = subjects.map(
     (s) => `• ${s.name}: ${s.attendancePercent}%, ${safeBunks(s)} safe to miss`
@@ -72,8 +73,11 @@ function resumeReply({ resume }: AdvisorData): string {
 }
 
 function marksReply({ subjects }: AdvisorData): string {
-  if (subjects.length === 0) return NO_RECORDS;
-  const lines = [...subjects]
+  const marked = subjects.flatMap((s) =>
+    s.currentInternalMarks === null ? [] : [{ ...s, currentInternalMarks: s.currentInternalMarks }]
+  );
+  if (marked.length === 0) return NO_RECORDS;
+  const lines = marked
     .sort((a, b) => a.currentInternalMarks - b.currentInternalMarks)
     .map((s) => `• ${s.name}: ${s.currentInternalMarks}/${s.maxInternalMarks}`);
   return `Your average mid marks, lowest first:\n\n${lines.join("\n")}`;

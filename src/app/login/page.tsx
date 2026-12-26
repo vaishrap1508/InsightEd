@@ -4,6 +4,7 @@ import React, { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
+  homePath,
   LoginRoleTab,
   SESSION_EXPIRED_MSG,
   normalizeIdentifier,
@@ -25,7 +26,7 @@ import {
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isLoggedIn, isLoaded, login } = useAuth();
+  const { user, isLoggedIn, isLoaded, login } = useAuth();
 
   const [roleTab, setRoleTab] = useState<LoginRoleTab>("student");
   const [identifier, setIdentifier] = useState("");
@@ -43,9 +44,9 @@ function LoginFormContent() {
 
   useEffect(() => {
     if (isLoaded && isLoggedIn) {
-      router.replace("/dashboard");
+      router.replace(homePath(user?.role));
     }
-  }, [isLoggedIn, isLoaded, router]);
+  }, [isLoggedIn, isLoaded, user?.role, router]);
 
   const handleRoleSwitch = (nextRole: LoginRoleTab) => {
     setRoleTab(nextRole);
@@ -64,9 +65,7 @@ function LoginFormContent() {
         roleTab,
         rememberMe,
       });
-      // Redirect by role (/faculty when created, otherwise /dashboard)
-      const dest = res.user.role === "faculty" ? "/dashboard" : "/dashboard";
-      router.push(dest);
+      router.push(homePath(res.user.role));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Incorrect email/roll number or password"

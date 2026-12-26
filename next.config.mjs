@@ -4,9 +4,7 @@ const nextConfig = {
   images: {
     domains: ['images.unsplash.com', 'avatar.vercel.sh']
   },
-  devIndicators: {
-    position: "top-right",
-  },
+  devIndicators: false, // the badge covered "Sign out" on the faculty page
   async rewrites() {
     return [
       {

@@ -45,7 +45,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const studentRoll = user?.roll_no || profile?.rollNo || "—";
   const studentSection = profile?.section || "—";
   const studentMentor = profile?.mentorName || "Unassigned";
-  const hasRecords = academic?.hasAcademicData !== false;
+  const hasRecords = academic?.hasAcademicData !== false && academic?.hasAttendanceData !== false;
   const cgpa = academic?.cgpa ? academic.cgpa.toFixed(2) : "—";
   const attendanceValue = hasRecords ? academic?.attendancePercent : undefined;
   const attendance = attendanceValue !== undefined ? `${attendanceValue}%` : "—";

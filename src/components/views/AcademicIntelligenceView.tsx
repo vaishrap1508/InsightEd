@@ -22,7 +22,7 @@ interface SubjectCourse {
   totalClasses: number;
   safeBunkCount: number;
   syllabusCovered: number;
-  currentInternalMarks?: number;
+  currentInternalMarks: number | null;
 }
 
 const gradeLetterMap: { [key: number]: string } = {
@@ -202,10 +202,12 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
             </div>
             <span
               className={`text-[11px] font-semibold mt-1 ${
-                hasAcademicData && sgpaDelta < 0 ? "text-amber-400" : "text-emerald-400"
+                hasAcademicData && currentCgpa > 0 && sgpaDelta < 0 ? "text-amber-400" : "text-emerald-400"
               }`}
             >
-              {hasAcademicData
+              {hasAcademicData && currentCgpa === 0
+                ? "From the sliders below"
+                : hasAcademicData
                 ? `${sgpaDelta >= 0 ? "+" : ""}${sgpaDelta.toFixed(2)} vs current CGPA`
                 : "No academic records yet"}
             </span>
@@ -231,7 +233,9 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
             </div>
             <span className="text-[11px] text-zinc-400 font-semibold mt-1">
               {hasAcademicData
-                ? `Current CGPA ${currentCgpa.toFixed(2)}`
+                ? currentCgpa > 0
+                  ? `Current CGPA ${currentCgpa.toFixed(2)}`
+                  : "Current CGPA not recorded"
                 : "No academic records yet"}
             </span>
           </div>
@@ -250,13 +254,13 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
                   overallAttendance >= 80 ? "text-emerald-400" : "text-amber-400"
                 }`}
               >
-                {overallAttendance}%
+                {totalHeld > 0 ? `${overallAttendance}%` : "—"}
               </span>
               <span className="text-xs font-bold text-zinc-400">&gt;75% Req.</span>
             </div>
             <span className="text-[11px] text-zinc-400 font-semibold mt-1">
               {hasAcademicData
-                ? `${subjects.filter((s) => s.attendancePercent >= 75).length}/${subjects.length} subjects compliant`
+                ? `${subjects.filter((s) => s.totalClasses > 0 && s.attendancePercent >= 75).length}/${subjects.filter((s) => s.totalClasses > 0).length} subjects compliant`
                 : "No academic records yet"}
             </span>
           </div>
@@ -383,7 +387,9 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
                 {/* Micro syllabus progress */}
                 <div className="flex items-center justify-between text-[11px] text-zinc-500 mt-3 pt-2 border-t border-white/[0.04]">
                   <span>Syllabus covered: {sub.syllabusCovered}%</span>
-                  <span>Internal average: {sub.currentInternalMarks ?? 0}/30</span>
+                  <span>{sub.currentInternalMarks === null
+                      ? "No mid marks yet"
+                      : `Internal average: ${sub.currentInternalMarks}/30`}</span>
                 </div>
               </div>
             ))}
@@ -429,7 +435,7 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
                 </div>
               )}
               {subjects.map((sub) => {
-                const isWarning = sub.safeBunkCount <= 1;
+                const isWarning = sub.totalClasses > 0 && sub.safeBunkCount <= 1;
                 return (
                   <div
                     key={sub.code}
@@ -449,14 +455,16 @@ export const AcademicIntelligenceView: React.FC<AcademicIntelligenceViewProps> =
                       </span>
                       <span
                         className={`text-xs font-bold tabular-nums ${
-                          sub.attendancePercent >= 85
+                          sub.totalClasses === 0
+                            ? "text-zinc-500"
+                            : sub.attendancePercent >= 85
                             ? "text-emerald-400"
                             : sub.attendancePercent >= 75
                             ? "text-amber-400"
                             : "text-rose-400"
                         }`}
                       >
-                        {sub.attendancePercent}%
+                        {sub.totalClasses === 0 ? "—" : `${sub.attendancePercent}%`}
                       </span>
                     </div>
 
