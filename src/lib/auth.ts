@@ -226,20 +226,38 @@ export async function login(
   return data;
 }
 
-export async function register(
-  payload: RegisterPayload
-): Promise<TokenResponse> {
-  const cleanRoll = payload.roll_no?.trim().toUpperCase() || null;
+function signupBody(payload: RegisterPayload) {
+  return {
+    full_name: payload.full_name.trim(),
+    roll_no: payload.roll_no?.trim().toUpperCase() || null,
+    email: payload.email.trim().toLowerCase(),
+    password: payload.password,
+  };
+}
 
+/** Checks the sign-up details and emails a code. The account is made by register(). */
+export async function requestSignupCode(
+  payload: RegisterPayload
+): Promise<{ email_sent: boolean }> {
+  const response = await safeFetch(`${API_BASE_URL}/auth/register/code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(signupBody(payload)),
+  });
+  if (!response.ok) {
+    throw new Error(await handleApiError(response));
+  }
+  return (await response.json()) as { email_sent: boolean };
+}
+
+export async function register(
+  payload: RegisterPayload,
+  otp: string
+): Promise<TokenResponse> {
   const response = await safeFetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      full_name: payload.full_name.trim(),
-      roll_no: cleanRoll,
-      email: payload.email.trim().toLowerCase(),
-      password: payload.password,
-    }),
+    body: JSON.stringify({ ...signupBody(payload), otp }),
   });
 
   if (!response.ok) {
@@ -366,8 +384,8 @@ export function useAuth() {
     []
   );
 
-  const handleRegister = useCallback(async (payload: RegisterPayload) => {
-    const data = await register(payload);
+  const handleRegister = useCallback(async (payload: RegisterPayload, otp: string) => {
+    const data = await register(payload, otp);
     setUser(data.user);
     setIsLoggedIn(true);
     return data;

@@ -297,6 +297,7 @@ def seed_all() -> None:
         )
         if aarav_user and aarav_user.student:
             aarav = aarav_user.student
+            aarav_user.email_verified = True
             aarav.branch = "CSE"
             aarav.section = "C"
             aarav.current_semester = 7

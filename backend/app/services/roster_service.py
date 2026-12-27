@@ -48,7 +48,9 @@ def is_enrolled(db: Session, student: Student) -> bool:
 
 
 def find_entry(db: Session, student: Student) -> RosterEntry | None:
-    """The student's own entry. Both roll number and email must match."""
+    """The student's own entry. Roll number and a confirmed email must both match."""
+    if not student.user.email_verified:
+        return None
     return (
         db.query(RosterEntry)
         .filter(
@@ -143,6 +145,7 @@ def import_rows(db: Session, raw_rows: list[dict[str, str]]) -> tuple[int, list[
     backlogs_changed: list[Student] = []
     other_email: list[str] = []
     kept_semester: list[str] = []
+    unconfirmed: list[str] = []
     for row in rows:
         entry = entries.get(row.roll_no)
         if entry is None:
@@ -160,10 +163,13 @@ def import_rows(db: Session, raw_rows: list[dict[str, str]]) -> tuple[int, list[
             if student.roll_no:
                 other_email.append(row.roll_no)
                 continue
-            student.roll_no = row.roll_no
         elif student.user.email.lower() != row.email:
             other_email.append(row.roll_no)
             continue
+        if not student.user.email_verified:
+            unconfirmed.append(row.roll_no)
+            continue
+        student.roll_no = row.roll_no
         backlogs = student.active_backlogs
         if not apply_entry(student, entry, student.id in enrolled):
             kept_semester.append(row.roll_no)
@@ -180,15 +186,23 @@ def import_rows(db: Session, raw_rows: list[dict[str, str]]) -> tuple[int, list[
         notes.append(
             f"Signed up with a different email or roll number, so not updated: {short(other_email)}"
         )
+    if unconfirmed:
+        notes.append(
+            "Email not confirmed, so not updated. Resetting their password will confirm it: "
+            + short(unconfirmed)
+        )
     if kept_semester:
         notes.append(f"Already have subjects, so their semester wasn't changed: {short(kept_semester)}")
     return len(rows), backlogs_changed, notes
 
 
 def roster_list(db: Session, search: str = "") -> dict[str, Any]:
+    # Only accounts with a confirmed email count as the listed student.
     signed_up = {
         roll.upper(): email.lower()
-        for roll, email in db.query(Student.roll_no, User.email).join(Student.user).filter(Student.roll_no.isnot(None))
+        for roll, email in db.query(Student.roll_no, User.email)
+        .join(Student.user)
+        .filter(Student.roll_no.isnot(None), User.email_verified.is_(True))
     }
     everyone = db.query(RosterEntry.roll_no, RosterEntry.email).all()
     query = db.query(RosterEntry)

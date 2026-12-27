@@ -42,7 +42,7 @@ class UserOut(BaseModel):
     auth_provider: str = "password"
 
 
-class RegisterIn(BaseModel):
+class SignupCodeIn(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=120)
     roll_no: str | None = None
     email: EmailStr
@@ -57,6 +57,15 @@ class RegisterIn(BaseModel):
     @classmethod
     def validate_password(cls, value: str) -> str:
         return _validate_strong_password(value)
+
+
+class RegisterIn(SignupCodeIn):
+    otp: str = Field(..., min_length=6, max_length=6)
+
+
+class SignupCodeOut(BaseModel):
+    # False when no email account is set up, so the code is only in the backend terminal.
+    email_sent: bool
 
 
 class LoginIn(BaseModel):

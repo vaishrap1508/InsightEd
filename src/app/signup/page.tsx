@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
+import { requestSignupCode, useAuth } from "@/lib/auth";
 import {
   ArrowLeft,
   Sparkles,
@@ -20,6 +20,9 @@ import {
 
 const ROLL_REGEX = /^[A-Za-z0-9]{10}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const messageOf = (err: unknown) =>
+  err instanceof Error ? err.message : "Something went wrong. Please try again.";
 
 function getPasswordStrength(pw: string): {
   score: number;
@@ -53,6 +56,11 @@ export default function SignupPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [step, setStep] = useState<"details" | "code">("details");
+  const [otp, setOtp] = useState("");
+  const [codeEmail, setCodeEmail] = useState<string | null>(null);
+  const [emailSent, setEmailSent] = useState(true);
+  const [notice, setNotice] = useState<string | null>(null);
   const hasJustRegistered = useRef(false);
 
   const strength = useMemo(() => getPasswordStrength(password), [password]);
@@ -94,6 +102,13 @@ export default function SignupPage() {
     return null;
   };
 
+  const payload = {
+    full_name: name.trim(),
+    roll_no: rollNo.trim().toUpperCase() || null,
+    email: email.trim().toLowerCase(),
+    password,
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -104,26 +119,55 @@ export default function SignupPage() {
       return;
     }
 
-    setSubmitting(true);
-    const cleanRoll = rollNo.trim().toUpperCase();
-    const cleanEmail = email.trim().toLowerCase();
-    setRollNo(cleanRoll);
-    setEmail(cleanEmail);
+    setNotice(null);
+    // Back from fixing a detail: the code already sent to this address still works.
+    if (codeEmail === payload.email) {
+      setStep("code");
+      return;
+    }
 
+    setSubmitting(true);
+    try {
+      const res = await requestSignupCode(payload);
+      setEmailSent(res.email_sent);
+      setCodeEmail(payload.email);
+      setOtp("");
+      setStep("code");
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      const res = await requestSignupCode(payload);
+      setEmailSent(res.email_sent);
+      setOtp("");
+      setNotice("We sent a new code. The old one no longer works.");
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
     try {
       hasJustRegistered.current = true;
-      await register({
-        full_name: name.trim(),
-        roll_no: cleanRoll || null,
-        email: cleanEmail,
-        password,
-      });
+      await register(payload, otp.trim());
       router.push("/setup");
     } catch (err) {
       hasJustRegistered.current = false;
-      setError(
-        err instanceof Error ? err.message : "Something went wrong. Please try again."
-      );
+      setError(messageOf(err));
       setSubmitting(false);
     }
   };
@@ -168,229 +212,312 @@ export default function SignupPage() {
         <div className="w-full max-w-lg bg-[#12151B] border border-white/10 rounded-3xl p-8 shadow-2xl relative overflow-hidden">
           <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#D2F800]/10 rounded-full blur-3xl pointer-events-none" />
 
-          <div className="mb-6">
-            <span className="px-3 py-1 rounded-full bg-[#D2F800]/10 border border-[#D2F800]/20 text-[#D2F800] text-[11px] font-mono uppercase tracking-wider inline-block mb-3">
-              Student Account
-            </span>
-            <h1 className="text-2xl font-extrabold tracking-tight">Create Your Account</h1>
-            <p className="text-xs text-zinc-400 mt-1">
-              Use your college email if you have one, so your college details can be filled in for you.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {step === "code" ? (
+            <form onSubmit={handleVerify} className="space-y-5">
               <div>
-                <label
-                  htmlFor="signup-name"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
-                >
-                  Full Name
-                </label>
-                <div className="relative">
-                  <input
-                    id="signup-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Vaishnavi Raparthy"
-                    className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
-                  />
-                  <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+                <h1 className="text-2xl font-extrabold tracking-tight">Check your email</h1>
+                <p className="text-sm text-zinc-400 mt-2 break-words">
+                  {emailSent ? (
+                    <>
+                      We sent a 6-digit code to <strong className="text-white">{payload.email}</strong>. It
+                      works for 10 minutes. Look in your spam folder too.
+                    </>
+                  ) : (
+                    <>
+                      This server can&apos;t send emails yet. The code for{" "}
+                      <strong className="text-white">{payload.email}</strong> is in the backend terminal.
+                    </>
+                  )}
+                </p>
               </div>
 
               <div>
-                <label
-                  htmlFor="signup-roll"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
-                >
-                  Roll Number <span className="text-zinc-500 font-normal">(optional)</span>
+                <label htmlFor="signup-otp" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                  6-digit code
                 </label>
-                <div className="relative">
-                  <input
-                    id="signup-roll"
-                    type="text"
-                    maxLength={10}
-                    value={rollNo}
-                    onChange={(e) => setRollNo(e.target.value.toUpperCase())}
-                    placeholder="23E51A05D9"
-                    className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm uppercase focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
-                  />
-                  <GraduationCap className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="signup-email"
-                className="block text-xs font-medium text-zinc-300 mb-1.5"
-              >
-                Email Address
-              </label>
-              <div className="relative">
                 <input
-                  id="signup-email"
-                  type="email"
+                  id="signup-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
                   required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="23e51a05d9@hitam.org"
-                  className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  title="6 digits"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                  className="w-full px-4 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-white text-lg tracking-[0.4em] tabular-nums focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                 />
-                <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label
-                  htmlFor="signup-password"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+              {error && (
+                <p role="alert" className="text-xs font-medium text-rose-400">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p role="status" className="text-xs font-medium text-emerald-300">
+                  {notice}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3.5 px-4 rounded-xl bg-[#D2F800] text-black font-extrabold text-sm hover:bg-[#c3e600] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? "Please wait..." : "Create account"}
+              </button>
+              <div className="flex items-center justify-between text-xs font-semibold text-zinc-400">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setStep("details");
+                    setError(null);
+                  }}
+                  className="hover:text-white"
                 >
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="signup-password"
-                    type={showPassword ? "text" : "password"}
-                    required
-                    minLength={8}
-                    maxLength={64}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="8–64 chars, letter & number"
-                    className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
-                  />
-                  <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="signup-confirm-password"
-                  className="block text-xs font-medium text-zinc-300 mb-1.5"
+                  Change my details
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleResend}
+                  className="hover:text-white"
                 >
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="signup-confirm-password"
-                    type={showConfirmPassword ? "text" : "password"}
-                    required
-                    maxLength={64}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter password"
-                    className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
-                  />
-                  <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    aria-label={
-                      showConfirmPassword ? "Hide confirm password" : "Show confirm password"
-                    }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
-                  >
-                    {showConfirmPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
+                  Send a new code
+                </button>
               </div>
-            </div>
+            </form>
+          ) : (
+            <>
+              <div className="mb-6">
+                <span className="px-3 py-1 rounded-full bg-[#D2F800]/10 border border-[#D2F800]/20 text-[#D2F800] text-[11px] font-mono uppercase tracking-wider inline-block mb-3">
+                  Student Account
+                </span>
+                <h1 className="text-2xl font-extrabold tracking-tight">Create Your Account</h1>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Use your college email if you have one, so your college details can be filled in for you.
+                </p>
+              </div>
 
-            {/* Password Strength Bar & Live Match Check */}
-            {(password.length > 0 || hasConfirm) && (
-              <div className="space-y-1.5">
-                {password.length > 0 && (
-                  <>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[1, 2, 3, 4].map((step) => (
-                        <div
-                          key={step}
-                          className={`h-1.5 rounded-full transition-colors ${
-                            step <= strength.score ? strength.color : "bg-white/10"
-                          }`}
-                        />
-                      ))}
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="signup-name"
+                      className="block text-xs font-medium text-zinc-300 mb-1.5"
+                    >
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="signup-name"
+                        type="text"
+                        required
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Vaishnavi Raparthy"
+                        className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                      />
+                      <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                      <span>Strength: {strength.label}</span>
-                      <span>8–64 chars with letter &amp; number</span>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="signup-roll"
+                      className="block text-xs font-medium text-zinc-300 mb-1.5"
+                    >
+                      Roll Number <span className="text-zinc-500 font-normal">(optional)</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="signup-roll"
+                        type="text"
+                        maxLength={10}
+                        value={rollNo}
+                        onChange={(e) => setRollNo(e.target.value.toUpperCase())}
+                        placeholder="23E51A05D9"
+                        className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm uppercase focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                      />
+                      <GraduationCap className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
-                  </>
-                )}
-                {hasConfirm && (
-                  <div
-                    className={`flex items-center gap-1.5 text-[11px] font-medium ${
-                      passwordsMatch ? "text-emerald-400" : "text-rose-400"
-                    }`}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="signup-email"
+                    className="block text-xs font-medium text-zinc-300 mb-1.5"
                   >
-                    {passwordsMatch ? (
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="signup-email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="23e51a05d9@hitam.org"
+                      className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                    />
+                    <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="signup-password"
+                      className="block text-xs font-medium text-zinc-300 mb-1.5"
+                    >
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="signup-password"
+                        type={showPassword ? "text" : "password"}
+                        required
+                        minLength={8}
+                        maxLength={64}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="8–64 chars, letter & number"
+                        className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                      />
+                      <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="signup-confirm-password"
+                      className="block text-xs font-medium text-zinc-300 mb-1.5"
+                    >
+                      Confirm Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="signup-confirm-password"
+                        type={showConfirmPassword ? "text" : "password"}
+                        required
+                        maxLength={64}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter password"
+                        className="w-full px-4 py-3 pl-10 pr-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
+                      />
+                      <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={
+                          showConfirmPassword ? "Hide confirm password" : "Show confirm password"
+                        }
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                      >
+                        {showConfirmPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Password Strength Bar & Live Match Check */}
+                {(password.length > 0 || hasConfirm) && (
+                  <div className="space-y-1.5">
+                    {password.length > 0 && (
                       <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Passwords match</span>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[1, 2, 3, 4].map((step) => (
+                            <div
+                              key={step}
+                              className={`h-1.5 rounded-full transition-colors ${
+                                step <= strength.score ? strength.color : "bg-white/10"
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                          <span>Strength: {strength.label}</span>
+                          <span>8–64 chars with letter &amp; number</span>
+                        </div>
                       </>
-                    ) : (
-                      <>
-                        <X className="w-3.5 h-3.5" />
-                        <span>Passwords do not match</span>
-                      </>
+                    )}
+                    {hasConfirm && (
+                      <div
+                        className={`flex items-center gap-1.5 text-[11px] font-medium ${
+                          passwordsMatch ? "text-emerald-400" : "text-rose-400"
+                        }`}
+                      >
+                        {passwordsMatch ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Passwords match</span>
+                          </>
+                        ) : (
+                          <>
+                            <X className="w-3.5 h-3.5" />
+                            <span>Passwords do not match</span>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
-              </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3.5 px-4 rounded-xl bg-[#D2F800] text-black font-extrabold text-sm shadow-[0_0_24px_-3px_rgba(210,248,0,0.35)] hover:bg-[#c3e600] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              <span>{submitting ? "Creating account..." : "Create account"}</span>
-              <ArrowRight className="w-4 h-4 stroke-[2.5]" />
-            </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-3.5 px-4 rounded-xl bg-[#D2F800] text-black font-extrabold text-sm shadow-[0_0_24px_-3px_rgba(210,248,0,0.35)] hover:bg-[#c3e600] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <span>{submitting ? "Sending code..." : "Email me a code"}</span>
+                  <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                </button>
 
-            {error && (
-              <p role="alert" className="text-xs font-medium text-rose-400 pt-1 text-center">
-                {isDuplicateEmailError ? (
-                  <>
-                    An account with this email already exists.{" "}
-                    <Link href="/login" className="text-[#D2F800] underline font-semibold">
-                      Sign in instead?
-                    </Link>
-                  </>
-                ) : (
-                  error
+                {error && (
+                  <p role="alert" className="text-xs font-medium text-rose-400 pt-1 text-center">
+                    {isDuplicateEmailError ? (
+                      <>
+                        An account with this email already exists.{" "}
+                        <Link href="/login" className="text-[#D2F800] underline font-semibold">
+                          Sign in instead?
+                        </Link>
+                      </>
+                    ) : (
+                      error
+                    )}
+                  </p>
                 )}
-              </p>
-            )}
-          </form>
+              </form>
 
-          <div className="mt-6 text-center text-xs text-zinc-400">
-            Already registered?{" "}
-            <Link href="/login" className="text-[#D2F800] font-semibold hover:underline">
-              Sign in
-            </Link>
-          </div>
+              <div className="mt-6 text-center text-xs text-zinc-400">
+                Already registered?{" "}
+                <Link href="/login" className="text-[#D2F800] font-semibold hover:underline">
+                  Sign in
+                </Link>
+              </div>
+            </>
+          )}
         </div>
       </main>
 

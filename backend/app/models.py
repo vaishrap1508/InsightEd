@@ -17,6 +17,7 @@ Tables
   placement_drives company drives with their eligibility rules
   resumes          uploaded resume text + computed ATS score
   predictions      ML output per student (grade band, risk, top reasons)
+  signup_codes     email codes for people who are signing up
   reminders        calendar items (replaces localStorage insighted_reminders_v1)
 """
 import enum
@@ -363,6 +364,21 @@ class PasswordReset(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class SignupCode(Base):
+    """The latest code sent to an email address that has no account yet."""
+
+    __tablename__ = "signup_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    otp_hash: Mapped[str] = mapped_column(String(255))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
+    window_start: Mapped[datetime] = mapped_column(DateTime)         # start of the hourly send limit
+    sent_count: Mapped[int] = mapped_column(Integer, default=0)      # codes sent in that hour
 
 
 class LoginAttempt(Base):

@@ -85,6 +85,7 @@ def seed() -> None:
                 email=student_email,
                 password_hash=hash_password("Demo@1234"),
                 full_name="Aarav Sharma",
+                email_verified=True,
                 role=Role.student,
                 is_active=True,
             )

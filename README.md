@@ -61,11 +61,17 @@ add company drives.
   study hours and goals. They can edit these later from Settings.
 - **Marks and attendance** come from faculty. CGPA, credits and backlogs come from the admin.
 
-Sign-up doesn't check that the person owns the email address yet, so don't upload real students' CGPA
-until email verification is added.
+Sign-up sends a 6-digit code to the email address, so only its owner can get the listed details.
+Accounts made before this was added can confirm their email by resetting their password.
 
 To try it, sign up as `24E51A05Z9` with the email `24e51a05z9@insighted.demo`, which `seed_data.py`
-puts on the list.
+puts on the list. The code is printed in the backend terminal.
+
+### Sending real emails
+
+Copy `backend/.env.example` to `backend/.env`, fill in the `SMTP_` lines and restart. With Gmail, turn
+on 2-Step Verification, create an app password in your Google account and use that as `SMTP_PASSWORD`.
+Never commit `.env`. Until this is set up, codes are printed in the backend terminal.
 
 ### Entering marks and attendance
 
