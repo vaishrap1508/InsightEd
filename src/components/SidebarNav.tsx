@@ -234,7 +234,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                       >
                         {module.label}
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      {module.comingSoon && (
                         <span
                           className={`text-[10px] px-1.5 py-0.2 rounded-md font-mono ${
                             isActive
@@ -246,9 +246,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                               : "bg-white/[0.06] text-zinc-400"
                           }`}
                         >
-                          {module.subPages.length}
+                          Soon
                         </span>
-                      </div>
+                      )}
                     </div>
                   )}
 
@@ -256,9 +256,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   {!isExpanded && (
                     <div className="absolute left-[70px] px-3 py-1.5 rounded-xl bg-zinc-900 border border-white/10 text-white text-xs whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity duration-200 z-50 shadow-2xl flex items-center gap-2">
                       <span className="font-semibold">{module.label}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
-                        {module.subPages.length} pages
-                      </span>
+                      {module.comingSoon && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-zinc-300">
+                          Soon
+                        </span>
+                      )}
                     </div>
                   )}
                 </Link>

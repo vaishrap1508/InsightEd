@@ -1,5 +1,6 @@
 """Pydantic v2 request/response schemas for InsightED API."""
 import re
+from datetime import date
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -232,3 +233,21 @@ class StudentRecordIn(BaseModel):
 
 class StudentRecordsIn(BaseModel):
     rows: list[StudentRecordIn] = Field(min_length=1, max_length=200)
+
+
+class DriveCreateIn(BaseModel):
+    company: str = Field(max_length=100)
+    role: str = Field(max_length=120)
+    package_lpa: float | None = Field(default=None, gt=0, le=500, allow_inf_nan=False)
+    min_cgpa: float = Field(default=0, ge=0, le=10, allow_inf_nan=False)
+    max_backlogs: int = Field(default=0, ge=0, le=60)
+    drive_date: date
+
+    _clean = field_validator("company", "role")(_clean_text)
+
+    @field_validator("drive_date")
+    @classmethod
+    def check_date(cls, value: date) -> date:
+        if value < date.today():
+            raise ValueError("Drive date can't be in the past")
+        return value

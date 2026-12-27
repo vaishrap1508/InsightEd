@@ -1,5 +1,6 @@
 import { authFetch } from "@/lib/auth";
 import { parseJsonOrThrow } from "@/lib/api/career";
+import { CompanyDrive } from "@/types/student";
 
 export interface AdminFaculty {
   id: number;
@@ -34,6 +35,7 @@ export interface AdminOverview {
   faculty: AdminFaculty[];
   subjects: AdminSubject[];
   classes: AdminClass[];
+  drives: CompanyDrive[];
 }
 
 export interface AdminStudent {
@@ -96,6 +98,17 @@ export const changeTeacher = (classId: number, facultyId: number) =>
   send<AdminOverview>("PATCH", `/classes/${classId}`, { faculty_id: facultyId });
 
 export const deleteClass = (id: number) => send<AdminOverview>("DELETE", `/classes/${id}`);
+
+export const createDrive = (body: {
+  company: string;
+  role: string;
+  package_lpa: number | null;
+  min_cgpa: number;
+  max_backlogs: number;
+  drive_date: string;
+}) => send<AdminOverview>("POST", "/drives", body);
+
+export const deleteDrive = (id: number) => send<AdminOverview>("DELETE", `/drives/${id}`);
 
 export const getStudents = (search: string) =>
   send<{ total: number; students: AdminStudent[] }>(

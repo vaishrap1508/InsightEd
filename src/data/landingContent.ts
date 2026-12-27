@@ -233,7 +233,7 @@ export const LANDING_CONTENT: LandingContent = {
         description:
           "Verified lecture notes, past university exam question banks, lab manuals, and peer capstone projects.",
         iconName: "BookOpenCheck",
-        tag: "Repository",
+        tag: "Coming soon",
       },
     ],
   },

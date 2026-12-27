@@ -1,19 +1,14 @@
-"use client";
-
-import React, { useState } from "react";
-import { useDashboardUI } from "@/context/DashboardUIContext";
-import { CampusView } from "@/components/views/CampusView";
+import { ComingSoonView } from "@/components/views/ComingSoonView";
 
 export default function CampusPage() {
-  const { isLightMode } = useDashboardUI();
-  const [subPage, setSubPage] = useState("announcements");
-
   return (
-    <CampusView
-      isLightMode={isLightMode}
-      activeSubPageId={subPage}
-      onSelectSubPage={setSubPage}
+    <ComingSoonView
+      description="This page will show what's happening at your college."
+      planned={[
+        "Announcements",
+        "Events",
+        "Clubs",
+      ]}
     />
   );
 }
-

@@ -5,6 +5,7 @@ import { useReminders } from "@/context/RemindersContext";
 import { getAcademicSummary } from "@/lib/api/dashboard";
 import {
   getCareerRecommendations,
+  getDrives,
   getLatestResume,
   uploadResume,
 } from "@/lib/api/career";
@@ -12,7 +13,9 @@ import {
   AcademicSummary,
   CareerRecommendationsResponse,
   ResumeAnalysis,
+  StudentDrive,
 } from "@/types/student";
+import { formatDriveDate, formatPackage, formatRules } from "@/lib/drives";
 import {
   Briefcase,
   FileText,
@@ -23,54 +26,12 @@ import {
   AlertCircle,
 } from "lucide-react";
 
-interface CompanyDrive {
-  id: string;
-  name: string;
-  logoLetter: string;
-  role: string;
-  ctc: string;
-  minCgpa: number;
-  driveDate: string;
-}
-
-const companyDrives: CompanyDrive[] = [
-  {
-    id: "comp-1",
-    name: "Google",
-    logoLetter: "G",
-    role: "Software Engineer (Distributed Systems)",
-    ctc: "₹45 LPA",
-    minCgpa: 8.0,
-    driveDate: "12 Nov 2026",
-  },
-  {
-    id: "comp-2",
-    name: "Microsoft",
-    logoLetter: "M",
-    role: "Software Development Engineer (Cloud + AI)",
-    ctc: "₹42 LPA",
-    minCgpa: 7.5,
-    driveDate: "05 Nov 2026",
-  },
-  {
-    id: "comp-3",
-    name: "Stripe",
-    logoLetter: "S",
-    role: "Infrastructure Engineer (Core Payments)",
-    ctc: "₹48 LPA",
-    minCgpa: 8.5,
-    driveDate: "18 Nov 2026",
-  },
-  {
-    id: "comp-4",
-    name: "Uber",
-    logoLetter: "U",
-    role: "Backend Engineer (Microservices)",
-    ctc: "₹38 LPA",
-    minCgpa: 8.0,
-    driveDate: "24 Nov 2026",
-  },
-];
+const DRIVE_STATUS: Record<StudentDrive["status"], { label: string; classes: string }> = {
+  eligible: { label: "Eligible", classes: "bg-emerald-500/20 text-emerald-300" },
+  cgpa: { label: "CGPA too low", classes: "bg-amber-500/20 text-amber-300" },
+  backlogs: { label: "Too many backlogs", classes: "bg-amber-500/20 text-amber-300" },
+  pending: { label: "CGPA not recorded", classes: "bg-zinc-700/60 text-zinc-300" },
+};
 
 interface PlacementHubViewProps {
   isLightMode: boolean;
@@ -96,6 +57,8 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
   const [academicSummary, setAcademicSummary] = useState<AcademicSummary | null>(null);
+  // null until loaded, or if loading failed
+  const [drives, setDrives] = useState<StudentDrive[] | null>(null);
   const [resume, setResume] = useState<ResumeAnalysis | null>(null);
   const [recommendationsData, setRecommendationsData] =
     useState<CareerRecommendationsResponse | null>(null);
@@ -103,10 +66,11 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
   const loadCareerData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [sumRes, resumeRes, recRes] = await Promise.allSettled([
+      const [sumRes, resumeRes, recRes, driveRes] = await Promise.allSettled([
         getAcademicSummary(),
         getLatestResume(),
         getCareerRecommendations(),
+        getDrives(),
       ]);
       if (sumRes.status === "fulfilled") {
         setAcademicSummary(sumRes.value);
@@ -116,6 +80,9 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
       }
       if (recRes.status === "fulfilled") {
         setRecommendationsData(recRes.value);
+      }
+      if (driveRes.status === "fulfilled") {
+        setDrives(driveRes.value);
       }
     } finally {
       setIsLoading(false);
@@ -180,11 +147,7 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
   const studentCgpa = academicSummary?.cgpa ?? 0;
   const hasAcademicData = (academicSummary?.hasAcademicData ?? false) && studentCgpa > 0;
   const studentBacklogs = academicSummary?.activeBacklogs ?? 0;
-  const eligibleCount = hasAcademicData
-    ? companyDrives.filter(
-        (c) => studentCgpa >= c.minCgpa && studentBacklogs === 0
-      ).length
-    : 0;
+  const eligibleCount = drives?.filter((d) => d.status === "eligible").length ?? 0;
 
   const topRoles = recommendationsData?.recommendations.slice(0, 3) ?? [];
   const topRole = topRoles[0] ?? null;
@@ -305,7 +268,7 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
                   isLightMode ? "text-[#010101]" : "text-white"
                 }`}
               >
-                {hasAcademicData ? `${eligibleCount}/${companyDrives.length}` : "--"}
+                {hasAcademicData && drives?.length ? `${eligibleCount}/${drives.length}` : "--"}
               </span>
               <span className="text-xs font-bold text-zinc-400">Drives</span>
             </div>
@@ -530,10 +493,10 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
                       isLightMode ? "text-[#010101]" : "text-white"
                     }`}
                   >
-                    Dream Company Eligibility Matrix
+                    Upcoming Company Drives
                   </h3>
                   <span className="text-xs text-zinc-500">
-                    CGPA &amp; Backlog Check against Campus Drives
+                    Checked against your CGPA and backlogs
                   </span>
                 </div>
               </div>
@@ -541,21 +504,21 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
 
             {/* Company Cards List */}
             <div className="flex flex-col gap-3 mt-4">
-              {companyDrives.map((company) => {
-                const meetsCgpa = hasAcademicData && studentCgpa >= company.minCgpa;
-                const meetsBacklog = hasAcademicData && studentBacklogs === 0;
-                const isEligible = meetsCgpa && meetsBacklog;
-                const statusLabel = !hasAcademicData
-                  ? "Pending Records"
-                  : isEligible
-                  ? "Eligible"
-                  : studentBacklogs > 0
-                  ? "Backlog Hold"
-                  : "Needs CGPA";
+              {drives?.length ? null : (
+                <p className="p-6 rounded-2xl border border-dashed border-white/[0.08] text-center text-xs text-zinc-400">
+                  {drives
+                    ? "No upcoming drives yet. They'll show here once your college adds them."
+                    : isLoading
+                    ? "Loading drives..."
+                    : "Couldn't load company drives. Refresh the page to try again."}
+                </p>
+              )}
+              {drives?.map((drive) => {
+                const status = DRIVE_STATUS[drive.status];
 
                 return (
                   <div
-                    key={company.id}
+                    key={drive.id}
                     className={`p-4 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 ${
                       isLightMode
                         ? "bg-[#F7FAF9] border-[#E1E8E6] hover:border-[#233E42]/20"
@@ -565,7 +528,7 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-xl bg-white/[0.08] flex items-center justify-center font-black text-sm text-[#D2F800] shrink-0">
-                          {company.logoLetter}
+                          {drive.company[0].toUpperCase()}
                         </div>
                         <div className="flex flex-col min-w-0">
                           <span
@@ -573,43 +536,29 @@ export const PlacementHubView: React.FC<PlacementHubViewProps> = ({
                               isLightMode ? "text-[#010101]" : "text-white"
                             }`}
                           >
-                            {company.name}
+                            {drive.company}
                           </span>
                           <span className="text-xs text-zinc-400 font-medium truncate max-w-[200px]">
-                            {company.role}
+                            {drive.role}
                           </span>
                         </div>
                       </div>
 
                       <div className="flex flex-col items-end shrink-0">
                         <span className="text-sm font-extrabold text-[#D2F800] tabular-nums">
-                          {company.ctc}
+                          {formatPackage(drive)}
                         </span>
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full mt-1 ${
-                            !hasAcademicData
-                              ? "bg-zinc-700/60 text-zinc-300"
-                              : isEligible
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : "bg-amber-500/20 text-amber-300"
-                          }`}
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full mt-1 ${status.classes}`}
                         >
-                          {statusLabel}
+                          {status.label}
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between pt-3 mt-3 border-t border-white/[0.04] text-[11px] text-zinc-500">
-                      <span>Drive: {company.driveDate}</span>
-                      <span>
-                        Min CGPA: {company.minCgpa.toFixed(1)} (
-                        {!hasAcademicData
-                          ? "No academic records yet"
-                          : `You: ${studentCgpa.toFixed(2)} ${
-                              isEligible ? "✓" : "✕"
-                            }`}
-                        )
-                      </span>
+                      <span>{formatDriveDate(drive.driveDate)}</span>
+                      <span>{formatRules(drive)}</span>
                     </div>
                   </div>
                 );

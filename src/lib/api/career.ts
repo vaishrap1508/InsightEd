@@ -8,6 +8,7 @@ import {
   CareerRoleItem,
   LatestResumeResponse,
   SkillRadarResponse,
+  StudentDrive,
   StudentSettings,
 } from "@/types/student";
 
@@ -55,6 +56,11 @@ export async function getCareerRecommendations(): Promise<CareerRecommendationsR
     res,
     "Failed to load career recommendations."
   );
+}
+
+export async function getDrives(): Promise<StudentDrive[]> {
+  const res = await authFetch("/drives");
+  return parseJsonOrThrow<StudentDrive[]>(res, "Failed to load company drives.");
 }
 
 export async function getSkillRadar(): Promise<SkillRadarResponse> {

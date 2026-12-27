@@ -35,7 +35,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-type NavItem = { label: string; href: string; icon: LucideIcon };
+type NavItem = { label: string; href: string; icon: LucideIcon; comingSoon?: boolean };
 
 const PRIMARY: NavItem[] = [
   { label: "Home", href: "/dashboard", icon: LayoutGrid },
@@ -46,9 +46,9 @@ const PRIMARY: NavItem[] = [
 
 const MORE: NavItem[] = [
   { label: "AI Advisor", href: "/dashboard/ai-advisor", icon: Bot },
-  { label: "Knowledge Hub", href: "/dashboard/knowledge", icon: BookOpenCheck },
-  { label: "Services", href: "/dashboard/services", icon: Layers },
-  { label: "Campus Life", href: "/dashboard/campus", icon: School },
+  { label: "Knowledge Hub", href: "/dashboard/knowledge", icon: BookOpenCheck, comingSoon: true },
+  { label: "Services", href: "/dashboard/services", icon: Layers, comingSoon: true },
+  { label: "Campus Life", href: "/dashboard/campus", icon: School, comingSoon: true },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
@@ -113,18 +113,23 @@ export default function MobileBottomNav({
                 </button>
               </div>
               <ul className="grid grid-cols-3 gap-3">
-                {MORE.map(({ label, href, icon: Icon }) => {
+                {MORE.map(({ label, href, icon: Icon, comingSoon }) => {
                   const active = isActive(pathname, href);
                   return (
                     <li key={href}>
                       <Link
                         href={href}
-                        className={`flex flex-col items-center gap-2 rounded-2xl border px-2 py-4 text-xs font-medium transition-colors ${
+                        className={`relative flex flex-col items-center gap-2 rounded-2xl border px-2 py-4 text-xs font-medium transition-colors ${
                           active
                             ? "border-[#D4FF00]/40 bg-[#D4FF00]/10 text-[#D4FF00]"
                             : "border-white/5 bg-white/5 text-white/70 active:bg-white/10"
                         }`}
                       >
+                        {comingSoon && (
+                          <span className="absolute right-1.5 top-1.5 rounded bg-white/10 px-1 text-[9px] text-white/60">
+                            Soon
+                          </span>
+                        )}
                         <Icon size={22} />
                         {label}
                       </Link>

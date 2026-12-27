@@ -44,12 +44,13 @@ Open http://localhost:3001.
 | Admin | `admin@insighted.demo` | `Admin@1234` |
 
 Already set up before? Run `cd backend && ./venv/bin/python seed_data.py` once more to add the
-staff accounts and their classes. It resets Aarav's demo marks and attendance.
+staff accounts, their classes and sample company drives. It resets Aarav's demo records and moves his
+reminders to today, so run it on the day of a demo too.
 
 ### Setting up classes
 
 Sign in as admin on the Faculty / Admin tab to add faculty accounts and subjects, assign classes, and
-edit students' section, semester, CGPA, credits and backlogs.
+edit students' section, semester, CGPA, credits and backlogs, and list company drives.
 
 ### Entering marks and attendance
 

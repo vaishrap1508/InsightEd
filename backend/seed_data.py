@@ -16,6 +16,7 @@ from app.models import (
     Enrollment,
     Faculty,
     Marks,
+    PlacementDrive,
     Reminder,
     ReminderCategory,
     Role,
@@ -197,6 +198,24 @@ CLASS_TEACHERS = {
 }
 
 
+# Made-up companies, so nobody mistakes them for real offers. "days" counts from the day of seeding.
+SAMPLE_DRIVES = [
+    {"company": "Sample Tech Ltd", "role": "Software Engineer", "package_lpa": 8.0, "min_cgpa": 7.0, "max_backlogs": 0, "days": 14},
+    {"company": "Sample Data Labs", "role": "Data Analyst", "package_lpa": 6.5, "min_cgpa": 6.5, "max_backlogs": 1, "days": 25},
+    {"company": "Sample Cloud Inc", "role": "Cloud Engineer", "package_lpa": 14.0, "min_cgpa": 9.0, "max_backlogs": 0, "days": 40},
+]
+
+
+def seed_drives(db) -> None:
+    for item in SAMPLE_DRIVES:
+        values = {k: v for k, v in item.items() if k != "days"}
+        drive = db.query(PlacementDrive).filter(PlacementDrive.company == item["company"]).first()
+        if drive is None:
+            drive = PlacementDrive(**values)
+            db.add(drive)
+        drive.drive_date = date.today() + timedelta(days=item["days"])
+
+
 def seed_class_assignments(db, subject_map: dict[str, Subject]) -> None:
     for email, codes in CLASS_TEACHERS.items():
         teacher = db.query(User).filter(func.lower(User.email) == email).first()
@@ -245,6 +264,7 @@ def seed_all() -> None:
             subject_map[subj.code] = subj
 
         seed_class_assignments(db, subject_map)
+        seed_drives(db)
 
         # 2. Locate demo faculty & Aarav Sharma
         faculty_user = (
@@ -356,6 +376,9 @@ def seed_all() -> None:
                             done=rem["done"],
                         )
                     )
+                else:
+                    exists.date = rem["date"] + shift
+                    exists.done = rem["done"]
 
         # 3. Seed 200 synthetic students (23E51A0600 .. 23E51A0799)
         shared_student_hash = hash_password("Student@1234")

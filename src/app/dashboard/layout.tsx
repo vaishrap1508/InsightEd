@@ -71,12 +71,12 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
       case "career":
         return {
           title: "Career & Placement Hub",
-          subtitle: "Real-time ATS resume diagnostic & dream company eligibility",
+          subtitle: "Resume score, role matches and company drives",
         };
       case "knowledge":
         return {
           title: "Knowledge Hub",
-          subtitle: "Curated library materials, verified lecture notes & active book loans",
+          subtitle: "Study material from your college",
         };
       case "ai-advisor":
         return {
@@ -86,12 +86,12 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
       case "services":
         return {
           title: "Student Services & Campus Living",
-          subtitle: "Fee settlements, hostel allocations, transit GPS & leave out-passes",
+          subtitle: "Fees, hostel, transport and leave",
         };
       case "campus":
         return {
           title: "Campus Life & Events",
-          subtitle: "Live announcements, hackathons, technical clubs & placement drives",
+          subtitle: "Announcements, events and clubs",
         };
       case "settings":
         return {

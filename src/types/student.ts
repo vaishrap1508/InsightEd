@@ -150,6 +150,21 @@ export interface LatestResumeResponse {
   resume: ResumeAnalysis | null;
 }
 
+export interface CompanyDrive {
+  id: number;
+  company: string;
+  role: string;
+  packageLpa: number | null;
+  minCgpa: number;
+  maxBacklogs: number;
+  /** YYYY-MM-DD */
+  driveDate: string;
+}
+
+export interface StudentDrive extends CompanyDrive {
+  status: "eligible" | "backlogs" | "cgpa" | "pending";
+}
+
 export interface CareerRoleItem {
   id: number;
   title: string;

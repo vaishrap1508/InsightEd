@@ -7,6 +7,7 @@ from sqlalchemy import extract
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Enrollment, Reminder, ReminderCategory, Student, User
+from .drive_service import upcoming_drives
 from .prediction_service import get_or_compute_latest_risk
 
 SUBJECT_FACULTY_MAP: dict[str, str] = {
@@ -445,36 +446,29 @@ def build_rule_based_insights(
             }
         )
 
-    # 2. Career insight from real CGPA & active backlogs
-    if cgpa <= 0:
-        pass
-    elif cgpa >= 8.0 and summary["activeBacklogs"] == 0:
+    # 2. Career insight from upcoming company drives
+    drives = upcoming_drives(db, student) if (db is not None and cgpa > 0) else []
+    drives = [d for d in drives if d["status"] != "pending"]
+    if drives:
+        eligible = [d for d in drives if d["status"] == "eligible"]
+        backlogs = summary["activeBacklogs"]
+        standing = f"CGPA {cgpa:.2f} and {backlogs} active backlog{'s' if backlogs != 1 else ''}"
+        if eligible:
+            nearest = eligible[0]
+            message = (
+                f"With {standing}, you can apply to {len(eligible)} of {len(drives)}. "
+                f"Next: {nearest['company']} on {date.fromisoformat(nearest['driveDate']):%d %b %Y}."
+            )
+        else:
+            message = f"With {standing}, you don't meet the rules for any of them yet."
         insights.append(
             {
                 "id": "ins-2",
                 "type": "career",
-                "tag": "Placement Eligible",
-                "title": "Tier-1 SWE Placement Screening Cleared",
-                "message": (
-                    f"With CGPA {cgpa:.2f} and 0 active backlogs, you meet direct eligibility "
-                    "cutoffs for upcoming Tier-1 campus engineering drives."
-                ),
-                "metric": f"CGPA {cgpa:.2f}",
-                "module": "Placement Hub",
-            }
-        )
-    else:
-        insights.append(
-            {
-                "id": "ins-2",
-                "type": "career",
-                "tag": "Eligibility Guard",
-                "title": "Strengthen Drive Eligibility Profile",
-                "message": (
-                    f"Current CGPA is {cgpa:.2f} with {summary['activeBacklogs']} active backlogs. "
-                    "Clearing pending subjects and lifting internals unlocks Tier-1 drives."
-                ),
-                "metric": f"{summary['activeBacklogs']} Backlogs",
+                "tag": "Placement Eligible" if eligible else "Not Eligible Yet",
+                "title": f"{len(drives)} Upcoming Company Drive{'s' if len(drives) != 1 else ''}",
+                "message": message,
+                "metric": f"{len(eligible)}/{len(drives)} Eligible",
                 "module": "Placement Hub",
             }
         )

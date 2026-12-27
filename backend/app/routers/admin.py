@@ -6,16 +6,28 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from ..database import get_db
-from ..models import ClassAssignment, Enrollment, Faculty, Reminder, Role, Student, Subject, User
+from ..models import (
+    ClassAssignment,
+    Enrollment,
+    Faculty,
+    PlacementDrive,
+    Reminder,
+    Role,
+    Student,
+    Subject,
+    User,
+)
 from ..schemas import (
     ClassCreateIn,
     ClassTeacherIn,
+    DriveCreateIn,
     FacultyCreateIn,
     FacultyStatusIn,
     StudentRecordsIn,
     SubjectCreateIn,
 )
 from ..security import hash_password, require_role
+from ..services.drive_service import serialize_drive
 from ..services.prediction_service import refresh_predictions
 
 router = APIRouter(
@@ -91,6 +103,10 @@ def _overview(db: Session) -> dict[str, Any]:
                 "studentCount": student_counts.get((c.subject_id, c.section), 0),
             }
             for c in sorted(classes, key=lambda c: (c.subject.code, c.section))
+        ],
+        "drives": [
+            serialize_drive(d)
+            for d in db.query(PlacementDrive).order_by(PlacementDrive.drive_date.desc())
         ],
     }
 
@@ -199,6 +215,21 @@ def change_teacher(
 def delete_class(class_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Removes only the teacher's access. Students keep their marks and attendance."""
     db.delete(_get_or_404(db, ClassAssignment, class_id, "Class"))
+    db.commit()
+    return _overview(db)
+
+
+# ---------- Company drives ----------
+@router.post("/drives")
+def create_drive(payload: DriveCreateIn, db: Session = Depends(get_db)) -> dict[str, Any]:
+    db.add(PlacementDrive(**payload.model_dump()))
+    db.commit()
+    return _overview(db)
+
+
+@router.delete("/drives/{drive_id}")
+def delete_drive(drive_id: int, db: Session = Depends(get_db)) -> dict[str, Any]:
+    db.delete(_get_or_404(db, PlacementDrive, drive_id, "Drive"))
     db.commit()
     return _overview(db)
 

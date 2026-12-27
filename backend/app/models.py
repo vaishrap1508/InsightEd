@@ -13,6 +13,7 @@ Tables
   student_skills   student <-> skill with a 0-100 proficiency and its source
   career_roles     target roles (Data Analyst, SDE, ...)
   role_skills      skills a role requires, with weight
+  placement_drives company drives with their eligibility rules
   resumes          uploaded resume text + computed ATS score
   predictions      ML output per student (grade band, risk, top reasons)
   reminders        calendar items (replaces localStorage insighted_reminders_v1)
@@ -261,6 +262,20 @@ class RoleSkill(Base):
 
     role: Mapped[CareerRole] = relationship(back_populates="required_skills")
     skill: Mapped[Skill] = relationship()
+
+
+class PlacementDrive(Base):
+    """A company's campus drive, added by an admin."""
+
+    __tablename__ = "placement_drives"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(120))
+    package_lpa: Mapped[float | None] = mapped_column(Float)         # lakhs per year
+    min_cgpa: Mapped[float] = mapped_column(Float, default=0.0)
+    max_backlogs: Mapped[int] = mapped_column(Integer, default=0)
+    drive_date: Mapped[date] = mapped_column(Date, index=True)
 
 
 class Resume(Base):

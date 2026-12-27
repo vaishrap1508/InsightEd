@@ -15,6 +15,7 @@ from ..services.career_service import (
     resume_score,
     upsert_resume_skills,
 )
+from ..services.drive_service import upcoming_drives
 
 router = APIRouter(prefix="/api/v1", tags=["career"])
 
@@ -293,3 +294,12 @@ def get_skills_radar(
         "axes": axes,
         "gaps": gaps,
     }
+
+
+@router.get("/drives")
+def list_drives(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    """Upcoming company drives with this student's eligibility."""
+    return upcoming_drives(db, _require_student(current_user))
