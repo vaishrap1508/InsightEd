@@ -55,6 +55,14 @@ export function normalizeIdentifier(value: string): string {
   return trimmed.includes("@") ? trimmed.toLowerCase() : trimmed.toUpperCase();
 }
 
+/** Keep the stored user in step after the student adds a roll number. */
+export function updateStoredUser(changes: Partial<AuthUser>): void {
+  const user = getStoredUser();
+  if (!user) return;
+  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify({ ...user, ...changes }));
+  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+}
+
 function setTokenCookie(token: string, rememberMe = true): void {
   if (typeof document === "undefined") return;
   const maxAgePart = rememberMe ? `; max-age=${TOKEN_COOKIE_MAX_AGE}` : "";

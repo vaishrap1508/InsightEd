@@ -115,6 +115,7 @@ def build_profile_dict(user: User, student: Student | None) -> dict[str, Any]:
         "mentorName": mentor_name,
         "avatarUrl": None,
         "isOnline": user.is_active,
+        "needsSetup": student.needs_setup if student else False,
         "batchYear": student.batch_year if student else None,
         "linkedinUrl": student.linkedin_url if student else None,
         "githubUrl": student.github_url if student else None,

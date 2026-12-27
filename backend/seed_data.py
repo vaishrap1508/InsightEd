@@ -18,6 +18,7 @@ from app.models import (
     Marks,
     PlacementDrive,
     Reminder,
+    RosterEntry,
     ReminderCategory,
     Role,
     Student,
@@ -206,6 +207,24 @@ SAMPLE_DRIVES = [
 ]
 
 
+def seed_roster(db) -> None:
+    """One listed student with no account, to show sign-up filling in the details."""
+    if db.query(RosterEntry).filter(RosterEntry.roll_no == "24E51A05Z9").first() is None:
+        db.add(
+            RosterEntry(
+                roll_no="24E51A05Z9",
+                email="24e51a05z9@insighted.demo",
+                branch="CSE",
+                section="B",
+                current_semester=5,
+                batch_year=2024,
+                cgpa=7.9,
+                credits_earned=82,
+                active_backlogs=0,
+            )
+        )
+
+
 def seed_drives(db) -> None:
     for item in SAMPLE_DRIVES:
         values = {k: v for k, v in item.items() if k != "days"}
@@ -265,6 +284,7 @@ def seed_all() -> None:
 
         seed_class_assignments(db, subject_map)
         seed_drives(db)
+        seed_roster(db)
 
         # 2. Locate demo faculty & Aarav Sharma
         faculty_user = (

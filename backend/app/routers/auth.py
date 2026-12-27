@@ -21,6 +21,7 @@ from ..schemas import (
     UserOut,
 )
 from ..security import create_access_token, hash_password, verify_password
+from ..services.roster_service import apply_entry, claim_roll, details_from_roll, find_entry
 
 load_dotenv()
 
@@ -51,12 +52,6 @@ def _serialize_user(user: User) -> UserOut:
         organization_id=user.organization_id,
         auth_provider=user.auth_provider or "password",
     )
-
-
-def _compute_batch_year(roll_no: str | None) -> int:
-    if roll_no and len(roll_no) >= 2 and roll_no[:2].isdigit():
-        return 2000 + int(roll_no[:2])
-    return datetime.now().year
 
 
 def _find_user_by_identifier(identifier: str, db: Session) -> User | None:
@@ -169,15 +164,7 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
             detail="An account with this email already exists. Sign in instead?",
         )
 
-    if normalized_roll:
-        existing_roll = (
-            db.query(Student).filter(func.upper(Student.roll_no) == normalized_roll).first()
-        )
-        if existing_roll:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This roll number is already registered.",
-            )
+    normalized_roll = claim_roll(db, normalized_roll, normalized_email)
 
     # Auto-link organization if email domain matches a seeded organization
     email_domain = normalized_email.rsplit("@", 1)[-1]
@@ -207,10 +194,15 @@ def register(payload: RegisterIn, db: Session = Depends(get_db)) -> TokenOut:
     student = Student(
         user_id=user.id,
         roll_no=normalized_roll,
-        batch_year=_compute_batch_year(normalized_roll),
-        current_semester=7,
+        # Starting values; the setup form asks the student to confirm them.
+        **{"batch_year": now.year, **details_from_roll(normalized_roll)},
     )
+    student.user = user
     db.add(student)
+    db.flush()
+    entry = find_entry(db, student)
+    if entry is not None:
+        apply_entry(student, entry, enrolled=False)
     db.commit()
     db.refresh(user)
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth";
@@ -53,12 +53,14 @@ export default function SignupPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasJustRegistered = useRef(false);
+
   const strength = useMemo(() => getPasswordStrength(password), [password]);
   const hasConfirm = confirmPassword.length > 0;
   const passwordsMatch = hasConfirm && password === confirmPassword;
 
   useEffect(() => {
-    if (isLoaded && isLoggedIn) {
+    if (isLoaded && isLoggedIn && !hasJustRegistered.current) {
       router.replace("/dashboard");
     }
   }, [isLoggedIn, isLoaded, router]);
@@ -109,14 +111,16 @@ export default function SignupPage() {
     setEmail(cleanEmail);
 
     try {
+      hasJustRegistered.current = true;
       await register({
         full_name: name.trim(),
         roll_no: cleanRoll || null,
         email: cleanEmail,
         password,
       });
-      router.push("/dashboard");
+      router.push("/setup");
     } catch (err) {
+      hasJustRegistered.current = false;
       setError(
         err instanceof Error ? err.message : "Something went wrong. Please try again."
       );
@@ -130,7 +134,7 @@ export default function SignupPage() {
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-[#D2F800] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs text-zinc-400 font-mono tracking-wider">
-            {isLoaded ? "Redirecting to your dashboard..." : "Checking session..."}
+            {isLoaded ? "Taking you in..." : "Checking session..."}
           </span>
         </div>
       </div>
@@ -170,7 +174,7 @@ export default function SignupPage() {
             </span>
             <h1 className="text-2xl font-extrabold tracking-tight">Create Your Account</h1>
             <p className="text-xs text-zinc-400 mt-1">
-              Sign up with your personal or college email address.
+              Use your college email if you have one, so your college details can be filled in for you.
             </p>
           </div>
 
@@ -233,7 +237,7 @@ export default function SignupPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@gmail.com or 23e51a05d9@hitam.org"
+                  placeholder="23e51a05d9@hitam.org"
                   className="w-full px-4 py-3 pl-10 rounded-xl bg-white/[0.04] border border-white/10 text-white text-sm focus:outline-none focus:border-[#D2F800] focus:ring-1 focus:ring-[#D2F800] transition-all"
                 />
                 <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -361,7 +365,7 @@ export default function SignupPage() {
               disabled={submitting}
               className="w-full py-3.5 px-4 rounded-xl bg-[#D2F800] text-black font-extrabold text-sm shadow-[0_0_24px_-3px_rgba(210,248,0,0.35)] hover:bg-[#c3e600] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <span>{submitting ? "Creating account..." : "Create Account & Launch OS"}</span>
+              <span>{submitting ? "Creating account..." : "Create account"}</span>
               <ArrowRight className="w-4 h-4 stroke-[2.5]" />
             </button>
 

@@ -118,3 +118,30 @@ export const getStudents = (search: string) =>
 
 export const saveStudents = (rows: StudentRecordPayload[]) =>
   send<{ riskUpdated: boolean }>("PUT", "/students", { rows });
+
+export interface RosterEntry {
+  id: number;
+  rollNo: string;
+  email: string;
+  branch: string | null;
+  section: string | null;
+  semester: number | null;
+  batchYear: number | null;
+  cgpa: number | null;
+  signedUp: boolean;
+}
+
+export interface Roster {
+  total: number;
+  signedUp: number;
+  matches: number;
+  entries: RosterEntry[];
+}
+
+export const getRoster = (search: string) =>
+  send<Roster>("GET", `/roster?search=${encodeURIComponent(search)}`);
+
+export const uploadRoster = (rows: Record<string, string>[]) =>
+  send<{ saved: number; notes: string[] }>("POST", "/roster", { rows });
+
+export const deleteRosterEntry = (id: number) => send<{ ok: boolean }>("DELETE", `/roster/${id}`);

@@ -7,12 +7,14 @@ import { errorText, Notice, NoticeBox } from "@/components/staff/ui";
 import { FacultyTab, RunAction } from "@/components/admin/FacultyTab";
 import { ClassesTab } from "@/components/admin/ClassesTab";
 import { DrivesTab } from "@/components/admin/DrivesTab";
+import { RosterTab } from "@/components/admin/RosterTab";
 import { StudentsTab } from "@/components/admin/StudentsTab";
 
 const TABS = [
   { key: "faculty", label: "Faculty" },
   { key: "classes", label: "Classes & subjects" },
   { key: "students", label: "Students" },
+  { key: "roster", label: "College list" },
   { key: "drives", label: "Company drives" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
@@ -89,6 +91,9 @@ export default function AdminPage() {
           </div>
           <div hidden={tab !== "drives"}>
             <DrivesTab drives={data.drives} isBusy={isBusy} run={run} />
+          </div>
+          <div hidden={tab !== "roster"}>
+            <RosterTab isActive={tab === "roster"} setNotice={setNotice} onSaved={refresh} />
           </div>
           <div hidden={tab !== "students"}>
             <StudentsTab isActive={tab === "students"} setNotice={setNotice} onSaved={refresh} />

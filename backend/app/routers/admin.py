@@ -13,6 +13,7 @@ from ..models import (
     PlacementDrive,
     Reminder,
     Role,
+    RosterEntry,
     Student,
     Subject,
     User,
@@ -23,12 +24,14 @@ from ..schemas import (
     DriveCreateIn,
     FacultyCreateIn,
     FacultyStatusIn,
+    RosterUploadIn,
     StudentRecordsIn,
     SubjectCreateIn,
 )
 from ..security import hash_password, require_role
 from ..services.drive_service import serialize_drive
 from ..services.prediction_service import refresh_predictions
+from ..services.roster_service import import_rows, roster_list
 
 router = APIRouter(
     prefix="/api/v1/admin", tags=["admin"], dependencies=[Depends(require_role("admin"))]
@@ -232,6 +235,30 @@ def delete_drive(drive_id: int, db: Session = Depends(get_db)) -> dict[str, Any]
     db.delete(_get_or_404(db, PlacementDrive, drive_id, "Drive"))
     db.commit()
     return _overview(db)
+
+
+# ---------- College student list ----------
+@router.get("/roster")
+def get_roster(
+    search: str = Query(default="", max_length=100), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    return roster_list(db, search)
+
+
+@router.post("/roster")
+def upload_roster(payload: RosterUploadIn, db: Session = Depends(get_db)) -> dict[str, Any]:
+    saved, risk_changed, notes = import_rows(db, payload.rows)
+    if not refresh_predictions(db, risk_changed):
+        notes.append("Risk predictions couldn't be updated right now.")
+    return {"saved": saved, "notes": notes}
+
+
+@router.delete("/roster/{entry_id}")
+def delete_roster_entry(entry_id: int, db: Session = Depends(get_db)) -> dict[str, bool]:
+    """Takes a student off the list. Their account, if they have one, is not touched."""
+    db.delete(_get_or_404(db, RosterEntry, entry_id, "Student"))
+    db.commit()
+    return {"ok": True}
 
 
 # ---------- Students ----------

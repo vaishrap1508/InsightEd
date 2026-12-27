@@ -12,6 +12,7 @@ import {
   removeStudent,
   saveRecords,
 } from "@/lib/api/faculty";
+import { downloadCsv } from "@/lib/csv";
 import {
   attendancePercent,
   buildClassCsv,
@@ -218,15 +219,10 @@ export default function FacultyPage() {
 
   const handleDownload = () => {
     if (!detail) return;
-    const blob = new Blob(["\uFEFF" + buildClassCsv(students, drafts, fields)], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${detail.subjectCode}-section-${detail.section}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadCsv(
+      `${detail.subjectCode}-section-${detail.section}.csv`,
+      buildClassCsv(students, drafts, fields)
+    );
   };
 
   /** Enter moves down the column, like a spreadsheet. */

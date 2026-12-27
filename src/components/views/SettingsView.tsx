@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { useDashboardUI } from "@/context/DashboardUIContext";
 import { useReminders } from "@/context/RemindersContext";
 import {
@@ -279,6 +280,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ isLightMode }) => {
               </div>
             ))}
           </div>
+
+          <Link
+            href="/setup"
+            className="self-start text-xs font-semibold text-[#D2F800] underline underline-offset-4"
+          >
+            Edit your semester, section and study hours
+          </Link>
 
           {/* Planned Integrations */}
           <div className="pt-4 border-t border-white/[0.06]">

@@ -15,6 +15,8 @@ export interface StudentProfile {
   mentorName: string;
   avatarUrl: string | null;
   isOnline: boolean;
+  /** The student hasn't filled in the first-time setup form yet. */
+  needsSetup?: boolean;
   batchYear?: number | null;
   linkedinUrl?: string | null;
   githubUrl?: string | null;
@@ -225,6 +227,14 @@ export interface StudentSettings {
   email: string;
   role: string;
   roll_no?: string | null;
+  branch?: string | null;
+  section?: string | null;
+  current_semester?: number | null;
+  batch_year?: number | null;
+  weekly_study_hours?: number | null;
+  needs_setup: boolean;
+  /** Set by the college, so the student can't change them. */
+  locked_fields: string[];
   cgpa?: number | null;
   target_role_id?: number | null;
   target_role_title?: string | null;

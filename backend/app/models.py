@@ -4,6 +4,7 @@ Tables
   users            login account for every person (student / faculty / admin)
   students         academic profile, 1:1 with a student user
   faculty          mentor profile, 1:1 with a faculty user
+  roster_entries   college student list uploaded by an admin, matched at sign-up
   subjects         course catalogue for a semester
   class_assignments  faculty <-> subject + section they teach
   enrollments      student <-> subject for a semester (one row per subject taken)
@@ -135,6 +136,28 @@ class Student(Base):
     skills: Mapped[list["StudentSkill"]] = relationship(back_populates="student", cascade="all, delete-orphan")
     resumes: Mapped[list["Resume"]] = relationship(back_populates="student", cascade="all, delete-orphan")
     predictions: Mapped[list["Prediction"]] = relationship(back_populates="student", cascade="all, delete-orphan")
+
+    @property
+    def needs_setup(self) -> bool:
+        """Only the setup form asks for study hours, so blank means it was never filled in."""
+        return self.weekly_study_hours is None
+
+
+class RosterEntry(Base):
+    """One row of the college's student list. Blank columns mean the college didn't give them."""
+
+    __tablename__ = "roster_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    roll_no: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    branch: Mapped[str | None] = mapped_column(String(40))
+    section: Mapped[str | None] = mapped_column(String(5))
+    current_semester: Mapped[int | None] = mapped_column(Integer)
+    batch_year: Mapped[int | None] = mapped_column(Integer)
+    cgpa: Mapped[float | None] = mapped_column(Float)
+    credits_earned: Mapped[int | None] = mapped_column(Integer)
+    active_backlogs: Mapped[int | None] = mapped_column(Integer)
 
 
 # ---------- Academics ----------

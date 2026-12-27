@@ -33,13 +33,15 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   const { user, isLoaded, isLoggedIn } = useAuth();
   const home = homePath(user?.role);
   const isStaff = home !== "/dashboard";
+  const needsSetup = dashboardData.profile.needsSetup === true;
 
   // Cookie present but no stored session: go to login instead of showing an empty dashboard.
   React.useEffect(() => {
     if (!isLoaded) return;
     if (!isLoggedIn) logout();
     else if (isStaff) router.replace(home);
-  }, [isLoaded, isLoggedIn, isStaff, home, router]);
+    else if (needsSetup) router.replace("/setup");
+  }, [isLoaded, isLoggedIn, isStaff, needsSetup, home, router]);
 
   const { stats } = useReminders();
   const effectiveProfile = React.useMemo(

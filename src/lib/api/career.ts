@@ -87,3 +87,22 @@ export async function updateStudentSettings(payload: {
   });
   return parseJsonOrThrow<StudentSettings>(res, "Failed to save settings.");
 }
+
+export async function saveStudentDetails(payload: {
+  roll_no: string | null;
+  branch: string;
+  batch_year: number;
+  current_semester: number;
+  section: string | null;
+  weekly_study_hours: number;
+  target_role_id: number | null;
+  target_cgpa: number | null;
+  linkedin_url: string | null;
+  github_url: string | null;
+}): Promise<StudentSettings> {
+  const res = await authFetch("/students/me/details", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<StudentSettings>(res, "Couldn't save your details. Please try again.");
+}

@@ -50,7 +50,22 @@ reminders to today, so run it on the day of a demo too.
 ### Setting up classes
 
 Sign in as admin on the Faculty / Admin tab to add faculty accounts and subjects, assign classes, and
-edit students' section, semester, CGPA, credits and backlogs, and list company drives.
+edit students' section, semester, CGPA, credits and backlogs, upload the college's student list, and
+add company drives.
+
+### How student details get in
+
+- **College list:** the admin uploads a CSV on the **College list** tab. A student who signs up with the
+  same roll number and college email gets those details filled in, and can't change them.
+- **Setup form:** after signing up, every student confirms branch, batch, semester and section, and adds
+  study hours and goals. They can edit these later from Settings.
+- **Marks and attendance** come from faculty. CGPA, credits and backlogs come from the admin.
+
+Sign-up doesn't check that the person owns the email address yet, so don't upload real students' CGPA
+until email verification is added.
+
+To try it, sign up as `24E51A05Z9` with the email `24e51a05z9@insighted.demo`, which `seed_data.py`
+puts on the list.
 
 ### Entering marks and attendance
 

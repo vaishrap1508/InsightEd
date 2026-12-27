@@ -9,6 +9,19 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, ValidationInfo, fie
 _ROLL_RE = re.compile(r"^[A-Za-z0-9]{10}$")
 
 
+def _validate_roll_no(value: str) -> str:
+    cleaned = value.strip().upper()
+    if not _ROLL_RE.match(cleaned):
+        raise ValueError("Roll number must be exactly 10 letters or digits")
+    return cleaned
+
+
+def _validate_batch_year(value: int) -> int:
+    if not 2000 <= value <= date.today().year:
+        raise ValueError("Enter the year your batch started, like 2023")
+    return value
+
+
 def _validate_strong_password(value: str) -> str:
     if len(value) < 8 or len(value) > 64:
         raise ValueError("Password must be 8 to 64 characters long")
@@ -38,14 +51,7 @@ class RegisterIn(BaseModel):
     @field_validator("roll_no")
     @classmethod
     def validate_roll_no(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        cleaned = value.strip().upper()
-        if not cleaned:
-            return None
-        if not _ROLL_RE.match(cleaned):
-            raise ValueError("Roll number must be exactly 10 letters or digits")
-        return cleaned
+        return _validate_roll_no(value) if value and value.strip() else None
 
     @field_validator("password")
     @classmethod
@@ -97,6 +103,10 @@ class StudentMeOut(UserOut):
     linkedin_url: str | None = None
     github_url: str | None = None
     leetcode_url: str | None = None
+    # First-time setup: true until the student has filled in the form.
+    needs_setup: bool = False
+    # Details set by the college, which the student can't change.
+    locked_fields: list[str] = []
 
 
 class StudentSettingsUpdateIn(BaseModel):
@@ -130,6 +140,34 @@ class StudentSettingsUpdateIn(BaseModel):
         ):
             raise ValueError(message)
         return cleaned
+
+
+class StudentDetailsIn(StudentSettingsUpdateIn):
+    """First-time setup form. Also used to edit the same details later."""
+
+    roll_no: str | None = None
+    branch: str = Field(max_length=40)
+    batch_year: int
+    current_semester: int = Field(ge=1, le=8)
+    section: str | None = None
+    weekly_study_hours: float = Field(ge=0, le=100, allow_inf_nan=False)
+
+    _batch = field_validator("batch_year")(_validate_batch_year)
+
+    @field_validator("branch")
+    @classmethod
+    def clean_branch(cls, value: str) -> str:
+        return _clean_text(value)
+
+    @field_validator("roll_no")
+    @classmethod
+    def clean_roll(cls, value: str | None) -> str | None:
+        return _validate_roll_no(value) if value and value.strip() else None
+
+    @field_validator("section")
+    @classmethod
+    def clean_section(cls, value: str | None) -> str | None:
+        return _clean_section(value) if value and value.strip() else None
 
 
 # ---------- Faculty records ----------
@@ -251,3 +289,40 @@ class DriveCreateIn(BaseModel):
         if value < date.today():
             raise ValueError("Drive date can't be in the past")
         return value
+
+
+class RosterRowIn(BaseModel):
+    """One line of the college's student list, as text from the CSV. Blank cells are left out."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    roll_no: str
+    email: EmailStr
+    branch: str | None = Field(default=None, max_length=40)
+    section: str | None = None
+    current_semester: int | None = Field(default=None, ge=1, le=8)
+    batch_year: int | None = None
+    cgpa: float | None = Field(default=None, ge=0, le=10, allow_inf_nan=False)
+    credits_earned: int | None = Field(default=None, ge=0, le=160)
+    active_backlogs: int | None = Field(default=None, ge=0, le=60)
+
+    _roll = field_validator("roll_no")(_validate_roll_no)
+    _branch = field_validator("branch")(_clean_text)
+    _section = field_validator("section")(_clean_section)
+    _batch = field_validator("batch_year")(_validate_batch_year)
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, value: str) -> str:
+        return value.lower()
+
+    @field_validator("batch_year", mode="before")
+    @classmethod
+    def read_batch(cls, value: str) -> str:
+        """Accept both 2023 and 2023-2027."""
+        match = re.fullmatch(r"(\d{4})\s*[-–]\s*(?:\d{2}|\d{4})", str(value))
+        return match.group(1) if match else value
+
+
+class RosterUploadIn(BaseModel):
+    rows: list[dict[str, str]] = Field(min_length=1, max_length=3000)
