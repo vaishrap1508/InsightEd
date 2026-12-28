@@ -42,7 +42,6 @@ OTP_MAX_ATTEMPTS = 5
 # Without these limits, asking for new codes would give unlimited guesses.
 OTP_MAX_PER_HOUR = 5
 OTP_RESEND_SECONDS = 60
-FORGOT_PASSWORD_MESSAGE = "If an account exists, we've sent a 6-digit code"
 SESSION_TOKEN_MINUTES = 720  # 12 hours when "Remember me" is unchecked
 
 
@@ -129,6 +128,10 @@ def _clear_failures(keys: list[str], db: Session) -> None:
     db.commit()
 
 
+def _can_send_email() -> bool:
+    return all(os.getenv(k, "").strip() for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"))
+
+
 def _send_otp_or_log(email: str, otp: str, subject: str) -> bool:
     """Email the code. Returns False if no email account is set up, so it was printed instead."""
     smtp_host = os.getenv("SMTP_HOST", "").strip()
@@ -137,7 +140,7 @@ def _send_otp_or_log(email: str, otp: str, subject: str) -> bool:
     smtp_port = int(os.getenv("SMTP_PORT", "587"))
     smtp_from = os.getenv("SMTP_FROM", smtp_user or "noreply@insighted.local")
 
-    if smtp_host and smtp_user and smtp_pass:
+    if _can_send_email():
         msg = EmailMessage()
         msg["Subject"] = subject
         msg["From"] = smtp_from
@@ -361,6 +364,12 @@ def forgot_password(
 ) -> dict[str, str]:
     ident = payload.identifier.strip()
     user = _find_user_by_identifier(ident, db)
+    # Depends only on the server's setup, never on whether the account exists.
+    message = (
+        "If an account exists, we've sent a 6-digit code. Look in your spam folder too."
+        if _can_send_email()
+        else "This server can't send emails yet. If an account exists, its 6-digit code is in the backend terminal."
+    )
 
     if user is not None and user.is_active:
         now = _utcnow_naive()
@@ -371,7 +380,7 @@ def forgot_password(
         )
         if sent_this_hour >= OTP_MAX_PER_HOUR:
             # Same answer as always, so this can't be used to find out who has an account.
-            return {"message": FORGOT_PASSWORD_MESSAGE}
+            return {"message": message}
         db.query(PasswordReset).filter(
             PasswordReset.user_id == user.id,
             PasswordReset.used.is_(False),
@@ -390,7 +399,7 @@ def forgot_password(
         db.commit()
         _send_otp_or_log(user.email, otp, "InsightED Password Reset Code")
 
-    return {"message": FORGOT_PASSWORD_MESSAGE}
+    return {"message": message}
 
 
 @router.post("/reset-password")
