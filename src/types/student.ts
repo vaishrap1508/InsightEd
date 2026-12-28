@@ -13,13 +13,20 @@ export interface StudentProfile {
   section: string;
   email: string;
   mentorName: string;
-  avatarUrl: string;
+  avatarUrl: string | null;
   isOnline: boolean;
+  /** The student hasn't filled in the first-time setup form yet. */
+  needsSetup?: boolean;
+  batchYear?: number | null;
+  linkedinUrl?: string | null;
+  githubUrl?: string | null;
+  leetcodeUrl?: string | null;
 }
 
 export interface AcademicSummary {
   cgpa: number;
   attendancePercent: number;
+  hasAttendanceData?: boolean;
   activeBacklogs: number;
   creditsEarned: number;
   totalCredits: number;
@@ -45,7 +52,8 @@ export interface AttendanceSplit {
 
 export interface WeeklyActivity {
   percent: number;
-  changeFromLastWeek: string;
+  hours: number;
+  targetHours: number;
 }
 
 export type CalendarEventType =
@@ -85,10 +93,11 @@ export interface SubjectCourse {
   attendancePercent: number;
   attendedClasses: number;
   totalClasses: number;
-  currentInternalMarks: number;
+  /** Average mid marks, or null when none are entered yet. */
+  currentInternalMarks: number | null;
   maxInternalMarks: number;
   safeBunkCount?: number;
-  gradePoint?: number;
+  gradePoint?: number | null;
   syllabusCovered?: number;
 }
 
@@ -141,6 +150,21 @@ export interface ResumeAnalysis {
 export interface LatestResumeResponse {
   has_resume: boolean;
   resume: ResumeAnalysis | null;
+}
+
+export interface CompanyDrive {
+  id: number;
+  company: string;
+  role: string;
+  packageLpa: number | null;
+  minCgpa: number;
+  maxBacklogs: number;
+  /** YYYY-MM-DD */
+  driveDate: string;
+}
+
+export interface StudentDrive extends CompanyDrive {
+  status: "eligible" | "backlogs" | "cgpa" | "pending";
 }
 
 export interface CareerRoleItem {
@@ -203,11 +227,22 @@ export interface StudentSettings {
   email: string;
   role: string;
   roll_no?: string | null;
+  branch?: string | null;
+  section?: string | null;
+  current_semester?: number | null;
+  batch_year?: number | null;
+  weekly_study_hours?: number | null;
+  needs_setup: boolean;
+  /** Set by the college, so the student can't change them. */
+  locked_fields: string[];
   cgpa?: number | null;
   target_role_id?: number | null;
   target_role_title?: string | null;
   target_cgpa?: number | null;
   attendance_alert_threshold?: number | null;
+  linkedin_url?: string | null;
+  github_url?: string | null;
+  leetcode_url?: string | null;
 }
 
 /**

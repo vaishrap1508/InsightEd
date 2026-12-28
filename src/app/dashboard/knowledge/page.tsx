@@ -1,19 +1,14 @@
-"use client";
-
-import React, { useState } from "react";
-import { useDashboardUI } from "@/context/DashboardUIContext";
-import { KnowledgeHubView } from "@/components/views/KnowledgeHubView";
+import { ComingSoonView } from "@/components/views/ComingSoonView";
 
 export default function KnowledgePage() {
-  const { isLightMode } = useDashboardUI();
-  const [subPage, setSubPage] = useState("library");
-
   return (
-    <KnowledgeHubView
-      isLightMode={isLightMode}
-      activeSubPageId={subPage}
-      onSelectSubPage={setSubPage}
+    <ComingSoonView
+      description="This page will hold study material shared by your college."
+      planned={[
+        "Lecture notes",
+        "Previous question papers",
+        "Library books and due dates",
+      ]}
     />
   );
 }
-

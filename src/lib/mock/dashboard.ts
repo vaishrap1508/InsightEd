@@ -26,8 +26,7 @@ export const mockStudentProfile: StudentProfile = {
   section: "C",
   email: "aarav.23e51a05d9@college.edu.in",
   mentorName: "Dr. K. S. Ramanujam (Professor & HOD)",
-  avatarUrl:
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80",
+  avatarUrl: null,
   isOnline: true,
 };
 
@@ -56,7 +55,8 @@ export const mockAttendanceSplit: AttendanceSplit = {
 
 export const mockWeeklyActivity: WeeklyActivity = {
   percent: 78,
-  changeFromLastWeek: "+4.5%",
+  hours: 26.5,
+  targetHours: 34,
 };
 
 export const mockEnrolledSubjects: SubjectCourse[] = [

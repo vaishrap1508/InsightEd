@@ -1,18 +1,17 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { StudentProfile, AcademicSummary } from "@/types/student";
+import { Avatar } from "@/components/Avatar";
+import { programLabel } from "@/lib/studentLabels";
 import {
   X,
   CheckCircle2,
   Mail,
-  MapPin,
   Calendar,
-  GraduationCap,
-  ShieldCheck,
   UserCheck,
-  Award,
   KeyRound,
   LogOut,
 } from "lucide-react";
@@ -41,17 +40,23 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     logout();
   };
 
-  const studentName = user?.full_name || profile?.name || "Aarav Sharma";
-  const studentEmail = user?.email || profile?.email || "aarav.23e51a05d9@college.edu.in";
-  const studentRoll = user?.roll_no || profile?.rollNo || "23E51A05D9";
-  const studentSection = profile?.section || "C";
-  const studentBranch = profile?.branch || "Computer Science & Engineering";
-  const studentYear = profile?.year || 4;
-  const studentSem = profile?.semester || 7;
-  const studentMentor = profile?.mentorName || "Dr. K. S. Ramanujam (Professor & HOD)";
-  const cgpa = academic?.cgpa ? academic.cgpa.toFixed(2) : "8.74";
-  const attendance = academic?.attendancePercent ? `${academic.attendancePercent}%` : "84.8%";
-  const credits = academic ? `${academic.creditsEarned}/${academic.totalCredits}` : "138/160";
+  const studentName = user?.full_name || profile?.name || "Student";
+  const studentEmail = user?.email || profile?.email || "—";
+  const studentRoll = user?.roll_no || profile?.rollNo || "—";
+  const studentSection = profile?.section || "—";
+  const studentMentor = profile?.mentorName || "Unassigned";
+  const hasRecords = academic?.hasAcademicData !== false && academic?.hasAttendanceData !== false;
+  const cgpa = academic?.cgpa ? academic.cgpa.toFixed(2) : "—";
+  const attendanceValue = hasRecords ? academic?.attendancePercent : undefined;
+  const attendance = attendanceValue !== undefined ? `${attendanceValue}%` : "—";
+  const attendanceGap = (attendanceValue ?? 0) - 75;
+  const credits = academic ? `${academic.creditsEarned}/${academic.totalCredits}` : "—";
+  const creditsPercent = academic?.totalCredits
+    ? Math.round((academic.creditsEarned / academic.totalCredits) * 100)
+    : 0;
+  const batch = profile?.batchYear
+    ? `${profile.batchYear} – ${profile.batchYear + 4}`
+    : "—";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
@@ -76,21 +81,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
         {/* Profile Header */}
         <div className="flex items-center gap-5 mb-6">
-          <div className="relative">
-            <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-[#D2F800]/60 shadow-lg bg-zinc-800">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={
-                  profile?.avatarUrl ||
-                  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
-                }
-                alt={studentName}
-                className="w-full h-full object-cover"
-              />
+          <div className="relative shrink-0">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden border-2 border-[#D2F800]/60 shadow-lg bg-zinc-800">
+              <Avatar name={studentName} src={profile?.avatarUrl} className="text-2xl" />
             </div>
             <div
               className="absolute -bottom-1 -right-1 p-1 rounded-full bg-emerald-500 text-black shadow-md"
-              title="Verified Student Identity"
+              title="Active account"
             >
               <CheckCircle2 className="w-4 h-4 fill-emerald-500 text-white" />
             </div>
@@ -104,7 +101,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </span>
             </div>
             <p className="text-xs text-zinc-400 font-medium mt-0.5">
-              B.Tech {studentBranch} · IV Year · Sem {studentSem}
+              {programLabel(profile)}
             </p>
             <p className="text-xs font-mono text-zinc-500 mt-1">
               Roll: {studentRoll} • Section {studentSection}
@@ -123,7 +120,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           >
             <span className="text-[10px] text-zinc-400 uppercase font-semibold block">CGPA</span>
             <span className="text-xl font-extrabold text-[#D2F800] block mt-0.5">{cgpa}</span>
-            <span className="text-[10px] text-zinc-500">Top 5% Decile</span>
+            <span className="text-[10px] text-zinc-500">out of 10</span>
           </div>
 
           <div
@@ -135,7 +132,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           >
             <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Attendance</span>
             <span className="text-xl font-extrabold text-emerald-400 block mt-0.5">{attendance}</span>
-            <span className="text-[10px] text-zinc-500">+9.8% Buffer</span>
+            <span className="text-[10px] text-zinc-500">{attendanceValue === undefined
+                ? "No records yet"
+                : `${Math.abs(attendanceGap).toFixed(1)}% ${attendanceGap >= 0 ? "above" : "below"} 75%`}</span>
           </div>
 
           <div
@@ -147,7 +146,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           >
             <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Credits</span>
             <span className="text-xl font-extrabold text-[#8B7CFF] block mt-0.5">{credits}</span>
-            <span className="text-[10px] text-zinc-500">On Track</span>
+            <span className="text-[10px] text-zinc-500">{creditsPercent}% complete</span>
           </div>
         </div>
 
@@ -161,7 +160,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         >
           <div className="flex items-center justify-between py-1 border-b border-white/[0.04]">
             <span className="text-zinc-400 flex items-center gap-2">
-              <Mail className="w-3.5 h-3.5" /> University Email
+              <Mail className="w-3.5 h-3.5" /> Email
             </span>
             <span className="font-mono text-zinc-300">{studentEmail}</span>
           </div>
@@ -171,29 +170,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </span>
             <span className="text-zinc-300 truncate max-w-[240px]">{studentMentor}</span>
           </div>
-          <div className="flex items-center justify-between py-1 border-b border-white/[0.04]">
+          <div className="flex items-center justify-between py-1">
             <span className="text-zinc-400 flex items-center gap-2">
               <Calendar className="w-3.5 h-3.5" /> Academic Batch
             </span>
-            <span className="text-zinc-300">2023 – 2027 (Odd Semester)</span>
-          </div>
-          <div className="flex items-center justify-between py-1">
-            <span className="text-zinc-400 flex items-center gap-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Security Status
-            </span>
-            <span className="text-emerald-400 font-semibold">2FA Verified</span>
+            <span className="text-zinc-300">{batch}</span>
           </div>
         </div>
 
         {/* Bottom Actions */}
         <div className="flex items-center gap-3">
-          <button
+          <Link
+            href="/forgot-password"
             onClick={onClose}
             className="flex-1 py-3 rounded-2xl bg-white/5 hover:bg-white/10 text-xs font-semibold border border-white/10 transition-colors flex items-center justify-center gap-2"
           >
             <KeyRound className="w-4 h-4" />
-            <span>Reset College Portal Password</span>
-          </button>
+            <span>Change Password</span>
+          </Link>
           <button
             onClick={handleSignOut}
             className="px-4 py-3 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold border border-rose-500/20 transition-colors flex items-center justify-center cursor-pointer"

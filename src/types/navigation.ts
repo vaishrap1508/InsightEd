@@ -17,6 +17,8 @@ export interface PrimaryModuleConfig {
   description: string;
   categories: string[];
   subPages: SubPageItem[];
+  /** Not built yet: the page only shows a "Coming soon" message. */
+  comingSoon?: boolean;
 }
 
 export interface BottomNavItemConfig {

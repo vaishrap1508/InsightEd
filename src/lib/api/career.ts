@@ -8,16 +8,19 @@ import {
   CareerRoleItem,
   LatestResumeResponse,
   SkillRadarResponse,
+  StudentDrive,
   StudentSettings,
 } from "@/types/student";
 
-async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<T> {
+export async function parseJsonOrThrow<T>(res: Response, fallbackMsg: string): Promise<T> {
   if (!res.ok) {
     let message = fallbackMsg;
     try {
       const body = await res.json();
       if (typeof body?.detail === "string") {
         message = body.detail;
+      } else if (typeof body?.detail?.[0]?.msg === "string") {
+        message = body.detail[0].msg.replace(/^Value error,\s*/i, "");
       }
     } catch {
       // Ignore parse errors
@@ -55,6 +58,11 @@ export async function getCareerRecommendations(): Promise<CareerRecommendationsR
   );
 }
 
+export async function getDrives(): Promise<StudentDrive[]> {
+  const res = await authFetch("/drives");
+  return parseJsonOrThrow<StudentDrive[]>(res, "Failed to load company drives.");
+}
+
 export async function getSkillRadar(): Promise<SkillRadarResponse> {
   const res = await authFetch("/skills/radar");
   return parseJsonOrThrow<SkillRadarResponse>(res, "Failed to load skill radar.");
@@ -69,10 +77,32 @@ export async function updateStudentSettings(payload: {
   target_role_id?: number | null;
   target_cgpa?: number | null;
   attendance_alert_threshold?: number;
+  linkedin_url?: string | null;
+  github_url?: string | null;
+  leetcode_url?: string | null;
 }): Promise<StudentSettings> {
   const res = await authFetch("/students/me/settings", {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
   return parseJsonOrThrow<StudentSettings>(res, "Failed to save settings.");
+}
+
+export async function saveStudentDetails(payload: {
+  roll_no: string | null;
+  branch: string;
+  batch_year: number;
+  current_semester: number;
+  section: string | null;
+  weekly_study_hours: number;
+  target_role_id: number | null;
+  target_cgpa: number | null;
+  linkedin_url: string | null;
+  github_url: string | null;
+}): Promise<StudentSettings> {
+  const res = await authFetch("/students/me/details", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<StudentSettings>(res, "Couldn't save your details. Please try again.");
 }

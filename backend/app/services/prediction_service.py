@@ -1,5 +1,6 @@
 """ML risk & grade-band prediction service with TreeSHAP explanations."""
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,8 @@ import shap
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Enrollment, Prediction, RiskLevel, Student
+
+logger = logging.getLogger("insighted")
 
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
 FULL_FEATURES = ["G1", "G2", "absences", "failures", "studytime"]
@@ -251,3 +254,18 @@ def get_or_compute_latest_risk(db: Session, student: Student | None) -> dict[str
             return serialize_prediction(latest)
 
     return predict(db, student)
+
+
+def refresh_predictions(db: Session, students: list[Student]) -> bool:
+    """Recalculate risk. Records are already saved, so a model error must not fail the request."""
+    try:
+        for student in students:
+            if predict(db, student)["status"] != "ok":
+                # No mid marks left, so an older prediction no longer means anything.
+                db.query(Prediction).filter(Prediction.student_id == student.id).delete()
+                db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        logger.exception("Risk recalculation failed after saving records")
+        return False

@@ -10,7 +10,8 @@ import { CreateReminderModal } from "@/components/CreateReminderModal";
 import { ToastNotification } from "@/components/ToastNotification";
 import { RouteScrollToTop } from "@/components/RouteScrollToTop";
 import MobileBottomNav from "@/components/MobileBottomNav";
-import { useAuth } from "@/lib/auth";
+import { useRouter } from "next/navigation";
+import { homePath, logout, useAuth } from "@/lib/auth";
 
 function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   const {
@@ -28,7 +29,20 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
     activeTab,
   } = useDashboardUI();
 
-  const { user } = useAuth();
+  const router = useRouter();
+  const { user, isLoaded, isLoggedIn } = useAuth();
+  const home = homePath(user?.role);
+  const isStaff = home !== "/dashboard";
+  const needsSetup = dashboardData.profile.needsSetup === true;
+
+  // Cookie present but no stored session: go to login instead of showing an empty dashboard.
+  React.useEffect(() => {
+    if (!isLoaded) return;
+    if (!isLoggedIn) logout();
+    else if (isStaff) router.replace(home);
+    else if (needsSetup) router.replace("/setup");
+  }, [isLoaded, isLoggedIn, isStaff, needsSetup, home, router]);
+
   const { stats } = useReminders();
   const effectiveProfile = React.useMemo(
     () =>
@@ -59,27 +73,27 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
       case "career":
         return {
           title: "Career & Placement Hub",
-          subtitle: "Real-time ATS resume diagnostic & dream company eligibility",
+          subtitle: "Resume score, role matches and company drives",
         };
       case "knowledge":
         return {
           title: "Knowledge Hub",
-          subtitle: "Curated library materials, verified lecture notes & active book loans",
+          subtitle: "Study material from your college",
         };
       case "ai-advisor":
         return {
           title: "AI Advisor Suite",
-          subtitle: "Autonomous student copilot & specialized career mentors",
+          subtitle: "Answers from your attendance, marks and resume",
         };
       case "services":
         return {
           title: "Student Services & Campus Living",
-          subtitle: "Fee settlements, hostel allocations, transit GPS & leave out-passes",
+          subtitle: "Fees, hostel, transport and leave",
         };
       case "campus":
         return {
           title: "Campus Life & Events",
-          subtitle: "Live announcements, hackathons, technical clubs & placement drives",
+          subtitle: "Announcements, events and clubs",
         };
       case "settings":
         return {
@@ -96,6 +110,9 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
   };
 
   const headerInfo = getHeaderInfo();
+
+  // Faculty and admins have their own areas; don't flash an empty student dashboard.
+  if (isStaff) return <div className="min-h-screen bg-[#090A0E]" />;
 
   return (
     <div
@@ -180,13 +197,12 @@ function DashboardLayoutShell({ children }: { children: React.ReactNode }) {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         subjects={dashboardData.subjects}
-        defaultDate="2026-11-10"
         isLightMode={isLightMode}
       />
 
       <ToastNotification />
 
-      <MobileBottomNav />
+      <MobileBottomNav onOpenProfile={() => setIsProfileOpen(true)} />
     </div>
   );
 }

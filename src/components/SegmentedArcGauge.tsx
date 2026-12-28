@@ -17,7 +17,7 @@ export const SegmentedArcGauge: React.FC<SegmentedArcGaugeProps> = ({
 
   // Configuration
   const totalSegments = 26;
-  const currentPercentage = activity?.percent ?? telemetry?.healthScorePercentage ?? 78;
+  const currentPercentage = activity?.percent ?? telemetry?.healthScorePercentage ?? 0;
   const activeSegments = Math.round((currentPercentage / 100) * totalSegments);
 
   const startAngleDeg = 205; // starts on left lower
@@ -58,8 +58,8 @@ export const SegmentedArcGauge: React.FC<SegmentedArcGaugeProps> = ({
   const title = activity ? "Weekly Learning Activity" : telemetry?.periodLabel || "Weekly Learning Activity";
   const sublabel = activity ? "Target Completion" : telemetry?.label || "Weekly activity";
   const trajectoryDelta = activity
-    ? `${activity.changeFromLastWeek} from last week`
-    : telemetry?.weeklyDelta || "+4.5% from last week";
+    ? `${activity.hours} of ${activity.targetHours} hrs`
+    : telemetry?.weeklyDelta || "";
 
   return (
     <div className="relative overflow-hidden rounded-[28px] bg-[#14161C] border border-white/[0.07] p-6 shadow-card-dark transition-all duration-300 hover:border-white/[0.12]">
@@ -68,9 +68,6 @@ export const SegmentedArcGauge: React.FC<SegmentedArcGaugeProps> = ({
         <h3 className="text-base font-bold text-white tracking-tight">
           {title}
         </h3>
-        <span className="text-xs font-semibold text-[#D2F800] bg-[#D2F800]/10 px-2.5 py-1 rounded-full">
-          Live Telemetry
-        </span>
       </div>
 
       {/* Segmented Arc Gauge Visual */}
@@ -117,10 +114,9 @@ export const SegmentedArcGauge: React.FC<SegmentedArcGaugeProps> = ({
 
       {/* Bottom Sub-indicator */}
       <div className="flex items-center justify-between pt-1 border-t border-white/[0.05] text-xs">
-        <span className="text-zinc-500 font-medium">Trajectory</span>
+        <span className="text-zinc-500 font-medium">Study hours this week</span>
         <span className="text-[#D2F800] font-semibold flex items-center gap-1">
-          <span>{trajectoryDelta}</span>
-          <span>↗</span>
+          {trajectoryDelta}
         </span>
       </div>
     </div>

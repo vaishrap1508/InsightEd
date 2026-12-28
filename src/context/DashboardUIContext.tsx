@@ -1,20 +1,26 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { usePathname } from "next/navigation";
 import { mockDashboardSummary } from "@/lib/mock/dashboard";
 import { getDashboardSummary } from "@/lib/api/dashboard";
 import { useAuth } from "@/lib/auth";
 import { DashboardSummaryResponse } from "@/types/student";
 
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
 const emptyDashboardSummary: DashboardSummaryResponse = {
   profile: {
-    ...mockDashboardSummary.profile,
+    id: "",
     name: "Student",
     rollNo: "—",
+    branch: "—",
+    year: 0,
+    semester: 0,
+    section: "—",
     email: "",
+    avatarUrl: null,
+    isOnline: false,
     mentorName: "Unassigned",
   },
   academic: {
@@ -31,7 +37,7 @@ const emptyDashboardSummary: DashboardSummaryResponse = {
   },
   headerStats: { classesToday: 0, assignmentsDue: 0, daysToNextExam: "--" },
   attendanceSplit: { theoryPercent: 0, labPercent: 0 },
-  weeklyActivity: { percent: 0, changeFromLastWeek: "0.0%" },
+  weeklyActivity: { percent: 0, hours: 0, targetHours: 34 },
   calendarEvents: [],
   insights: [],
   subjects: [],
@@ -50,6 +56,7 @@ interface DashboardUIContextType {
   setIs3DMode: React.Dispatch<React.SetStateAction<boolean>>;
   dashboardData: DashboardSummaryResponse;
   setDashboardData: React.Dispatch<React.SetStateAction<DashboardSummaryResponse>>;
+  refreshDashboard: () => void;
   activeTab: string;
 }
 
@@ -69,6 +76,9 @@ export const DashboardUIProvider: React.FC<{ children: React.ReactNode }> = ({
   const [dashboardData, setDashboardData] = useState<DashboardSummaryResponse>(
     USE_MOCK ? mockDashboardSummary : emptyDashboardSummary
   );
+
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refreshDashboard = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   // Derive active tab from pathname:
   // e.g. /dashboard -> "dashboard"
@@ -98,7 +108,7 @@ export const DashboardUIProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       isSubscribed = false;
     };
-  }, [isLoaded, isLoggedIn, user?.id]);
+  }, [isLoaded, isLoggedIn, user?.id, refreshKey]);
 
   return (
     <DashboardUIContext.Provider
@@ -115,6 +125,7 @@ export const DashboardUIProvider: React.FC<{ children: React.ReactNode }> = ({
         setIs3DMode,
         dashboardData,
         setDashboardData,
+        refreshDashboard,
         activeTab,
       }}
     >

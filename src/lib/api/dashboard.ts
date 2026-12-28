@@ -1,8 +1,8 @@
 /**
  * Dashboard API Client for InsightED
  *
- * Uses authFetch against the FastAPI backend when NEXT_PUBLIC_USE_MOCK=false,
- * or falls back to typed mock data from src/lib/mock/dashboard.ts when enabled.
+ * Uses authFetch against the FastAPI backend by default,
+ * or falls back to typed mock data from src/lib/mock/dashboard.ts when NEXT_PUBLIC_USE_MOCK=true.
  */
 
 import {
@@ -33,7 +33,7 @@ import {
 import { authFetch } from "@/lib/auth";
 
 // Toggle between mock and real FastAPI backend via env
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
 // In-memory store for interactive mock mutations when USE_MOCK is true
 let inMemoryEvents = [...mockCalendarEvents];

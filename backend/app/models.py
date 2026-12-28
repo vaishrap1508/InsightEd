@@ -4,7 +4,9 @@ Tables
   users            login account for every person (student / faculty / admin)
   students         academic profile, 1:1 with a student user
   faculty          mentor profile, 1:1 with a faculty user
+  roster_entries   college student list uploaded by an admin, matched at sign-up
   subjects         course catalogue for a semester
+  class_assignments  faculty <-> subject + section they teach
   enrollments      student <-> subject for a semester (one row per subject taken)
   marks            internal / mid / end-sem scores per enrollment
   attendance       classes held vs attended per enrollment, theory and lab
@@ -12,8 +14,10 @@ Tables
   student_skills   student <-> skill with a 0-100 proficiency and its source
   career_roles     target roles (Data Analyst, SDE, ...)
   role_skills      skills a role requires, with weight
+  placement_drives company drives with their eligibility rules
   resumes          uploaded resume text + computed ATS score
   predictions      ML output per student (grade band, risk, top reasons)
+  signup_codes     email codes for people who are signing up
   reminders        calendar items (replaces localStorage insighted_reminders_v1)
 """
 import enum
@@ -134,6 +138,28 @@ class Student(Base):
     resumes: Mapped[list["Resume"]] = relationship(back_populates="student", cascade="all, delete-orphan")
     predictions: Mapped[list["Prediction"]] = relationship(back_populates="student", cascade="all, delete-orphan")
 
+    @property
+    def needs_setup(self) -> bool:
+        """Only the setup form asks for study hours, so blank means it was never filled in."""
+        return self.weekly_study_hours is None
+
+
+class RosterEntry(Base):
+    """One row of the college's student list. Blank columns mean the college didn't give them."""
+
+    __tablename__ = "roster_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    roll_no: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    branch: Mapped[str | None] = mapped_column(String(40))
+    section: Mapped[str | None] = mapped_column(String(5))
+    current_semester: Mapped[int | None] = mapped_column(Integer)
+    batch_year: Mapped[int | None] = mapped_column(Integer)
+    cgpa: Mapped[float | None] = mapped_column(Float)
+    credits_earned: Mapped[int | None] = mapped_column(Integer)
+    active_backlogs: Mapped[int | None] = mapped_column(Integer)
+
 
 # ---------- Academics ----------
 class Subject(Base):
@@ -145,6 +171,21 @@ class Subject(Base):
     credits: Mapped[int] = mapped_column(Integer)
     semester: Mapped[int] = mapped_column(Integer)
     has_lab: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ClassAssignment(Base):
+    """A class = one subject taught to one section by one faculty member."""
+
+    __tablename__ = "class_assignments"
+    __table_args__ = (UniqueConstraint("subject_id", "section", name="uq_class_assignment"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    faculty_id: Mapped[int] = mapped_column(ForeignKey("faculty.id", ondelete="CASCADE"), index=True)
+    subject_id: Mapped[int] = mapped_column(ForeignKey("subjects.id"))
+    section: Mapped[str] = mapped_column(String(5))
+
+    faculty: Mapped[Faculty] = relationship()
+    subject: Mapped[Subject] = relationship()
 
 
 class Enrollment(Base):
@@ -247,6 +288,20 @@ class RoleSkill(Base):
     skill: Mapped[Skill] = relationship()
 
 
+class PlacementDrive(Base):
+    """A company's campus drive, added by an admin."""
+
+    __tablename__ = "placement_drives"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company: Mapped[str] = mapped_column(String(100))
+    role: Mapped[str] = mapped_column(String(120))
+    package_lpa: Mapped[float | None] = mapped_column(Float)         # lakhs per year
+    min_cgpa: Mapped[float] = mapped_column(Float, default=0.0)
+    max_backlogs: Mapped[int] = mapped_column(Integer, default=0)
+    drive_date: Mapped[date] = mapped_column(Date, index=True)
+
+
 class Resume(Base):
     __tablename__ = "resumes"
 
@@ -309,6 +364,21 @@ class PasswordReset(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     used: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class SignupCode(Base):
+    """The latest code sent to an email address that has no account yet."""
+
+    __tablename__ = "signup_codes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    otp_hash: Mapped[str] = mapped_column(String(255))
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
+    window_start: Mapped[datetime] = mapped_column(DateTime)         # start of the hourly send limit
+    sent_count: Mapped[int] = mapped_column(Integer, default=0)      # codes sent in that hour
 
 
 class LoginAttempt(Base):

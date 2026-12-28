@@ -29,17 +29,17 @@ export const QuickMetricsGrid: React.FC<QuickMetricsGridProps> = ({
     ? [
         {
           id: "qm-cgpa",
-          value: summary.cgpa.toFixed(2),
+          value: summary.cgpa ? summary.cgpa.toFixed(2) : "—",
           label: "CGPA",
           icon: <GraduationCap className="w-3.5 h-3.5 text-[#D2F800]" />,
-          isHighlighted: true,
+          isHighlighted: summary.cgpa > 0,
         },
         {
           id: "qm-att",
-          value: `${summary.attendancePercent}%`,
+          value: summary.hasAttendanceData === false ? "—" : `${summary.attendancePercent}%`,
           label: "Attendance %",
           icon: <UserCheck className="w-3.5 h-3.5 text-emerald-400" />,
-          isHighlighted: true,
+          isHighlighted: summary.hasAttendanceData !== false && summary.attendancePercent >= 75,
         },
         {
           id: "qm-backlogs",

@@ -43,10 +43,24 @@ export interface LoginOptions {
   rememberMe?: boolean;
 }
 
+/** Landing page after sign-in for each role. */
+export function homePath(role?: string): string {
+  if (role === "admin") return "/admin";
+  return role === "faculty" ? "/faculty" : "/dashboard";
+}
+
 export function normalizeIdentifier(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
   return trimmed.includes("@") ? trimmed.toLowerCase() : trimmed.toUpperCase();
+}
+
+/** Keep the stored user in step after the student adds a roll number. */
+export function updateStoredUser(changes: Partial<AuthUser>): void {
+  const user = getStoredUser();
+  if (!user) return;
+  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify({ ...user, ...changes }));
+  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
 function setTokenCookie(token: string, rememberMe = true): void {
@@ -57,6 +71,13 @@ function setTokenCookie(token: string, rememberMe = true): void {
   )}; path=/; SameSite=Lax${maxAgePart}`;
 }
 
+function hasTokenCookie(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie
+    .split("; ")
+    .some((part) => part.startsWith(`${TOKEN_STORAGE_KEY}=`) && part.length > TOKEN_STORAGE_KEY.length + 1);
+}
+
 function clearTokenCookie(): void {
   if (typeof document === "undefined") return;
   document.cookie = `${TOKEN_STORAGE_KEY}=; path=/; SameSite=Lax; max-age=0`;
@@ -64,9 +85,10 @@ function clearTokenCookie(): void {
 
 function persistSession(data: TokenResponse, rememberMe = true): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
-  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user));
+  // Cookie first: other tabs re-check the session as soon as localStorage changes.
   setTokenCookie(data.access_token, rememberMe);
+  localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.user));
+  localStorage.setItem(TOKEN_STORAGE_KEY, data.access_token);
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
@@ -78,8 +100,14 @@ export function clearSession(): void {
   window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
+/**
+ * The session lives in both a cookie (read by middleware) and localStorage
+ * (read by the UI). It only counts when both exist; otherwise the login page
+ * and the middleware would keep redirecting to each other.
+ */
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;
+  if (!hasTokenCookie()) return null;
   return localStorage.getItem(TOKEN_STORAGE_KEY);
 }
 
@@ -146,6 +174,16 @@ export async function handleApiError(response: Response): Promise<string> {
   return "Something went wrong. Please try again.";
 }
 
+/**
+ * When the backend is down, the Next.js proxy answers with a plain-text 500.
+ * The API's own errors are always JSON.
+ */
+function isServerUnreachable(response: Response): boolean {
+  if ([502, 503, 504].includes(response.status)) return true;
+  const contentType = response.headers.get("content-type") ?? "";
+  return response.status === 500 && !contentType.includes("application/json");
+}
+
 async function safeFetch(url: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
@@ -154,11 +192,7 @@ async function safeFetch(url: string, init: RequestInit): Promise<Response> {
     throw new Error(SERVER_UNREACHABLE_MSG);
   }
 
-  if (
-    response.status === 502 ||
-    response.status === 503 ||
-    response.status === 504
-  ) {
+  if (isServerUnreachable(response)) {
     throw new Error(SERVER_UNREACHABLE_MSG);
   }
   return response;
@@ -192,20 +226,38 @@ export async function login(
   return data;
 }
 
-export async function register(
-  payload: RegisterPayload
-): Promise<TokenResponse> {
-  const cleanRoll = payload.roll_no?.trim().toUpperCase() || null;
+function signupBody(payload: RegisterPayload) {
+  return {
+    full_name: payload.full_name.trim(),
+    roll_no: payload.roll_no?.trim().toUpperCase() || null,
+    email: payload.email.trim().toLowerCase(),
+    password: payload.password,
+  };
+}
 
+/** Checks the sign-up details and emails a code. The account is made by register(). */
+export async function requestSignupCode(
+  payload: RegisterPayload
+): Promise<{ email_sent: boolean }> {
+  const response = await safeFetch(`${API_BASE_URL}/auth/register/code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(signupBody(payload)),
+  });
+  if (!response.ok) {
+    throw new Error(await handleApiError(response));
+  }
+  return (await response.json()) as { email_sent: boolean };
+}
+
+export async function register(
+  payload: RegisterPayload,
+  otp: string
+): Promise<TokenResponse> {
   const response = await safeFetch(`${API_BASE_URL}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      full_name: payload.full_name.trim(),
-      roll_no: cleanRoll,
-      email: payload.email.trim().toLowerCase(),
-      password: payload.password,
-    }),
+    body: JSON.stringify({ ...signupBody(payload), otp }),
   });
 
   if (!response.ok) {
@@ -253,7 +305,16 @@ export async function resetPassword(payload: {
   return (await response.json()) as { message: string };
 }
 
+let isLeaving = false;
+
 export function logout(expired = false): void {
+  // First call wins, so a follow-up redirect can't drop the "expired" message.
+  if (isLeaving) return;
+  isLeaving = true;
+  setTimeout(() => {
+    isLeaving = false;
+  }, 3000);
+
   clearSession();
   if (typeof window !== "undefined") {
     window.location.href = expired ? "/login?expired=1" : "/login";
@@ -323,8 +384,8 @@ export function useAuth() {
     []
   );
 
-  const handleRegister = useCallback(async (payload: RegisterPayload) => {
-    const data = await register(payload);
+  const handleRegister = useCallback(async (payload: RegisterPayload, otp: string) => {
+    const data = await register(payload, otp);
     setUser(data.user);
     setIsLoggedIn(true);
     return data;

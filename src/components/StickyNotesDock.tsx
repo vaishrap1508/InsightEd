@@ -1,9 +1,17 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { Insight, InsightType } from "@/types/student";
 import { StickyNoteInsight } from "@/types/dashboard";
 import { Sparkles, Pin, X, ArrowUpRight } from "lucide-react";
+
+// Module names sent by the backend with each insight -> page to open
+const MODULE_ROUTES: Record<string, string> = {
+  "Academic Intelligence": "/dashboard/academic",
+  "Attendance & Safe Bunk": "/dashboard/academic",
+  "Placement Hub": "/dashboard/career",
+};
 
 interface StickyNotesDockProps {
   insights?: Insight[];
@@ -86,7 +94,7 @@ export const StickyNotesDock: React.FC<StickyNotesDockProps> = ({
       </div>
 
       {/* Sticky Notes Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
         {activeItems.map((item) => {
           // Normalize between Insight and legacy StickyNoteInsight
           const isStudentInsight = "type" in item && "message" in item;
@@ -106,7 +114,7 @@ export const StickyNotesDock: React.FC<StickyNotesDockProps> = ({
               style={{
                 transform: `rotate(${rotation}deg)`,
               }}
-              className={`group relative overflow-hidden rounded-[22px] p-5 border shadow-sticky-soft transition-all duration-300 hover:rotate-0 hover:scale-[1.03] hover:-translate-y-1 hover:shadow-2xl cursor-pointer ${styles.bg} ${styles.border}`}
+              className={`group relative overflow-hidden rounded-[22px] p-5 border shadow-sticky-soft transition-all duration-300 hover:rotate-0 hover:scale-[1.03] hover:-translate-y-1 hover:shadow-2xl ${styles.bg} ${styles.border}`}
             >
               {/* Pushpin at top center */}
               <div className="absolute top-3 left-1/2 -translate-x-1/2 flex items-center justify-center opacity-80 group-hover:opacity-100 transition-opacity">
@@ -132,7 +140,7 @@ export const StickyNotesDock: React.FC<StickyNotesDockProps> = ({
                       {badge}
                     </span>
                     {metric && (
-                      <span className="text-[11px] font-bold tabular-nums">
+                      <span className={`text-[11px] font-bold tabular-nums ${styles.text}`}>
                         {metric}
                       </span>
                     )}
@@ -149,12 +157,15 @@ export const StickyNotesDock: React.FC<StickyNotesDockProps> = ({
                 </div>
 
                 {/* Footer action link */}
-                <div className="mt-4 pt-3 border-t border-black/10 flex items-center justify-between text-xs font-bold">
+                <div className={`mt-4 pt-3 border-t border-black/10 flex items-center justify-between gap-2 text-xs font-bold ${styles.text}`}>
                   <span className="opacity-75">Module: {targetModule}</span>
-                  <div className="flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                  <Link
+                    href={MODULE_ROUTES[targetModule ?? ""] ?? "/dashboard/academic"}
+                    className="shrink-0 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform hover:underline"
+                  >
                     <span>Explore</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
-                  </div>
+                  </Link>
                 </div>
               </div>
             </div>

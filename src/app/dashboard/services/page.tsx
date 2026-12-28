@@ -1,19 +1,15 @@
-"use client";
-
-import React, { useState } from "react";
-import { useDashboardUI } from "@/context/DashboardUIContext";
-import { ServicesView } from "@/components/views/ServicesView";
+import { ComingSoonView } from "@/components/views/ComingSoonView";
 
 export default function ServicesPage() {
-  const { isLightMode } = useDashboardUI();
-  const [subPage, setSubPage] = useState("fee-details");
-
   return (
-    <ServicesView
-      isLightMode={isLightMode}
-      activeSubPageId={subPage}
-      onSelectSubPage={setSubPage}
+    <ComingSoonView
+      description="This page will bring everyday college services into one place."
+      planned={[
+        "Fee details",
+        "Hostel",
+        "Bus routes",
+        "Leave requests",
+      ]}
     />
   );
 }
-

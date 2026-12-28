@@ -51,7 +51,7 @@ export const PredictedPerformanceCard: React.FC = () => {
 
   useEffect(() => {
     if (!isLoaded) return;
-    if (!isLoggedIn && process.env.NEXT_PUBLIC_USE_MOCK === "false") {
+    if (!isLoggedIn && process.env.NEXT_PUBLIC_USE_MOCK !== "true") {
       setIsLoading(false);
       return;
     }

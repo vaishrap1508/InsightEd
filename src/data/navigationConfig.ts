@@ -316,6 +316,7 @@ export const PRIMARY_MODULES_CONFIG: PrimaryModuleConfig[] = [
   {
     id: "knowledge",
     label: "Knowledge Hub",
+    comingSoon: true,
     iconName: "BookOpenCheck",
     tagline: "Curated Academic & Technical Repository",
     description: "University library catalog, verified lecture notes, exam papers, and code repos.",
@@ -466,6 +467,7 @@ export const PRIMARY_MODULES_CONFIG: PrimaryModuleConfig[] = [
   {
     id: "services",
     label: "Services",
+    comingSoon: true,
     iconName: "Layers",
     tagline: "Campus Utility & Student Administration Portal",
     description: "Streamlined fee settlements, hostel allocations, leave requests, and clearances.",
@@ -543,6 +545,7 @@ export const PRIMARY_MODULES_CONFIG: PrimaryModuleConfig[] = [
   {
     id: "campus",
     label: "Campus",
+    comingSoon: true,
     iconName: "School",
     tagline: "Student Life, Clubs & University Events",
     description: "Live campus bulletin, student societies, competitive hackathons, and guest lectures.",

@@ -7,6 +7,7 @@ from sqlalchemy import extract
 from sqlalchemy.orm import Session, joinedload
 
 from ..models import Enrollment, Reminder, ReminderCategory, Student, User
+from .drive_service import upcoming_drives
 from .prediction_service import get_or_compute_latest_risk
 
 SUBJECT_FACULTY_MAP: dict[str, str] = {
@@ -18,9 +19,6 @@ SUBJECT_FACULTY_MAP: dict[str, str] = {
     "HS701": "Adv. Sneha Kulkarni",
 }
 
-DEFAULT_AVATAR_URL = (
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
-)
 TOTAL_DEGREE_CREDITS = 160
 TARGET_WEEKLY_HOURS = 34.0
 
@@ -112,11 +110,16 @@ def build_profile_dict(user: User, student: Student | None) -> dict[str, Any]:
         ),
         "year": year,
         "semester": semester,
-        "section": student.section or "A" if student else "A",
+        "section": (student.section or "—") if student else "—",
         "email": user.email,
         "mentorName": mentor_name,
-        "avatarUrl": DEFAULT_AVATAR_URL,
+        "avatarUrl": None,
         "isOnline": user.is_active,
+        "needsSetup": student.needs_setup if student else False,
+        "batchYear": student.batch_year if student else None,
+        "linkedinUrl": student.linkedin_url if student else None,
+        "githubUrl": student.github_url if student else None,
+        "leetcodeUrl": student.leetcode_url if student else None,
     }
 
 
@@ -139,12 +142,14 @@ def build_subjects_list(
         att_pct = round(100.0 * attended / held, 1) if held > 0 else 0.0
         safe_absences = max(0, math.floor(attended / 0.75 - held)) if held > 0 else 0
 
-        mid_avg = 0
+        mid_avg = None
         if mks:
             if mks.mid1 is not None and mks.mid2 is not None:
                 mid_avg = round((mks.mid1 + mks.mid2) / 2.0)
             elif mks.mid1 is not None:
                 mid_avg = round(mks.mid1)
+            elif mks.mid2 is not None:
+                mid_avg = round(mks.mid2)
 
         result.append(
             {
@@ -158,7 +163,7 @@ def build_subjects_list(
                 "currentInternalMarks": mid_avg,
                 "maxInternalMarks": 30,
                 "safeBunkCount": safe_absences,
-                "gradePoint": enr.grade_point if enr.grade_point is not None else 8,
+                "gradePoint": enr.grade_point,
                 "syllabusCovered": round(enr.syllabus_covered_pct or 0.0),
             }
         )
@@ -191,6 +196,7 @@ def build_academic_summary(
             "certificationsCount": 0,
             "weeklyStudyHours": round(student.weekly_study_hours or 0.0, 1) if student else 0.0,
             "hasAcademicData": False,
+            "hasAttendanceData": False,
             "priorCredits": 0,
             "priorCgpa": 0.0,
         }
@@ -251,24 +257,21 @@ def build_academic_summary(
         "totalCredits": TOTAL_DEGREE_CREDITS,
         "assignmentsSubmitted": assignments_submitted,
         "assignmentsPending": assignments_pending,
-        "certificationsCount": 5 if credits_earned >= 120 else 0,
+        "certificationsCount": 0,
         "weeklyStudyHours": round(student.weekly_study_hours or 0.0, 1),
         "hasAcademicData": True,
+        "hasAttendanceData": total_held > 0,
         "priorCredits": prior_credits,
         "priorCgpa": cgpa,
     }
 
 
 def build_weekly_activity(
-    student: Student | None, enrollments: list[Enrollment]
+    student: Student | None,
 ) -> dict[str, Any]:
-    if student is None or (len(enrollments) == 0 and not student.weekly_study_hours):
-        return {"percent": 0, "changeFromLastWeek": "0.0%"}
-
-    hours = student.weekly_study_hours or 0.0
+    hours = (student.weekly_study_hours or 0.0) if student else 0.0
     percent = min(100, round(100.0 * hours / TARGET_WEEKLY_HOURS)) if hours > 0 else 0
-    delta = "+4.5%" if hours >= 20.0 else ("+1.2%" if hours > 0 else "0.0%")
-    return {"percent": percent, "changeFromLastWeek": delta}
+    return {"percent": percent, "hours": round(hours, 1), "targetHours": TARGET_WEEKLY_HOURS}
 
 
 def build_header_stats(db: Session, user: User) -> dict[str, Any]:
@@ -389,12 +392,14 @@ def build_rule_based_insights(
             )
 
     # 1. Academic insight from real internal marks & computed SGPA/CGPA
-    lowest_marks_sub = min(subjects, key=lambda s: s["currentInternalMarks"])
+    marked = [s for s in subjects if s["currentInternalMarks"] is not None]
+    lowest_marks_sub = min(marked, key=lambda s: s["currentInternalMarks"]) if marked else None
+    all_graded = all(s["gradePoint"] is not None for s in subjects)
     cgpa = summary["cgpa"]
     total_cur_credits = sum(s["credits"] for s in subjects)
     cur_sgpa = (
-        sum(s["credits"] * s.get("gradePoint", 8) for s in subjects) / total_cur_credits
-        if total_cur_credits > 0
+        sum(s["credits"] * s["gradePoint"] for s in subjects) / total_cur_credits
+        if total_cur_credits > 0 and all_graded
         else cgpa
     )
     prior_credits = summary.get("priorCredits", 0)
@@ -407,7 +412,9 @@ def build_rule_based_insights(
     cgpa_delta = round(projected_cgpa - cgpa, 2)
     delta_label = f"{cgpa_delta:+.2f} CGPA" if cgpa_delta != 0 else f"SGPA {cur_sgpa:.2f}"
 
-    if lowest_marks_sub["currentInternalMarks"] < 18:
+    if lowest_marks_sub is None:
+        pass
+    elif lowest_marks_sub["currentInternalMarks"] < 18:
         insights.append(
             {
                 "id": "ins-1",
@@ -423,7 +430,7 @@ def build_rule_based_insights(
                 "module": "Academic Intelligence",
             }
         )
-    else:
+    elif all_graded:
         insights.append(
             {
                 "id": "ins-1",
@@ -440,46 +447,46 @@ def build_rule_based_insights(
             }
         )
 
-    # 2. Career insight from real CGPA & active backlogs
-    if cgpa >= 8.0 and summary["activeBacklogs"] == 0:
+    # 2. Career insight from upcoming company drives
+    drives = upcoming_drives(db, student) if (db is not None and cgpa > 0) else []
+    drives = [d for d in drives if d["status"] != "pending"]
+    if drives:
+        eligible = [d for d in drives if d["status"] == "eligible"]
+        backlogs = summary["activeBacklogs"]
+        standing = f"CGPA {cgpa:.2f} and {backlogs} active backlog{'s' if backlogs != 1 else ''}"
+        if eligible:
+            nearest = eligible[0]
+            message = (
+                f"With {standing}, you can apply to {len(eligible)} of {len(drives)}. "
+                f"Next: {nearest['company']} on {date.fromisoformat(nearest['driveDate']):%d %b %Y}."
+            )
+        else:
+            message = f"With {standing}, you don't meet the rules for any of them yet."
         insights.append(
             {
                 "id": "ins-2",
                 "type": "career",
-                "tag": "Placement Eligible",
-                "title": "Tier-1 SWE Placement Screening Cleared",
-                "message": (
-                    f"With CGPA {cgpa:.2f} and 0 active backlogs, you meet direct eligibility "
-                    "cutoffs for upcoming Tier-1 campus engineering drives."
-                ),
-                "metric": f"CGPA {cgpa:.2f}",
-                "module": "Placement Hub",
-            }
-        )
-    else:
-        insights.append(
-            {
-                "id": "ins-2",
-                "type": "career",
-                "tag": "Eligibility Guard",
-                "title": "Strengthen Drive Eligibility Profile",
-                "message": (
-                    f"Current CGPA is {cgpa:.2f} with {summary['activeBacklogs']} active backlogs. "
-                    "Clearing pending subjects and lifting internals unlocks Tier-1 drives."
-                ),
-                "metric": f"{summary['activeBacklogs']} Backlogs",
+                "tag": "Placement Eligible" if eligible else "Not Eligible Yet",
+                "title": f"{len(drives)} Upcoming Company Drive{'s' if len(drives) != 1 else ''}",
+                "message": message,
+                "metric": f"{len(eligible)}/{len(drives)} Eligible",
                 "module": "Placement Hub",
             }
         )
 
     # 3. Attendance insight from real attendance & safe absences (warn at or near 75% floor)
-    lowest_att_sub = min(subjects, key=lambda s: s["attendancePercent"])
+    with_classes = [s for s in subjects if s["totalClasses"] > 0]
+    if not with_classes:
+        return insights
+    lowest_att_sub = min(with_classes, key=lambda s: s["attendancePercent"])
     safe_bunks = lowest_att_sub["safeBunkCount"]
     att_pct = lowest_att_sub["attendancePercent"]
     if att_pct < threshold:
         attended = lowest_att_sub["attendedClasses"]
         held = lowest_att_sub["totalClasses"]
-        needed = max(1, math.ceil((0.75 * held - attended) / 0.25)) if held > 0 else 1
+        # Classes needed in a row so that (attended + n) / (held + n) >= threshold
+        needed = max(1, math.ceil((threshold * held - 100 * attended) / (100 - threshold)))
+        status = "below the mandatory 75%" if att_pct < 75 else f"below your {threshold}% alert"
         insights.append(
             {
                 "id": "ins-3",
@@ -487,8 +494,8 @@ def build_rule_based_insights(
                 "tag": "Attendance Warning",
                 "title": f"{lowest_att_sub['name']} Below {threshold}%",
                 "message": (
-                    f"Attendance in {lowest_att_sub['name']} is {att_pct}%. "
-                    f"Attend the next {needed} consecutive classes to cross the 75% floor."
+                    f"Attendance in {lowest_att_sub['name']} is {att_pct}%, {status}. "
+                    f"Attend the next {needed} class{'es' if needed != 1 else ''} in a row to reach {threshold}%."
                 ),
                 "metric": f"Need +{needed}",
                 "module": "Attendance & Safe Bunk",

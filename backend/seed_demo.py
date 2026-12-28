@@ -39,6 +39,37 @@ def seed() -> None:
             faculty_profile = faculty_user.faculty
             print(f"Demo faculty already exists: {faculty_email}")
 
+        # Second faculty account, so each one only sees their own classes
+        second_email = "priya@insighted.demo"
+        if db.query(User).filter(func.lower(User.email) == second_email).first() is None:
+            second_user = User(
+                email=second_email,
+                password_hash=hash_password("Faculty@1234"),
+                full_name="Prof. Priya Nair",
+                role=Role.faculty,
+                is_active=True,
+            )
+            db.add(second_user)
+            db.flush()
+            db.add(
+                Faculty(user_id=second_user.id, department="CSE", designation="Associate Professor")
+            )
+            print(f"Created demo faculty: {second_email}")
+
+        # Demo admin: manages faculty accounts, classes and student records
+        admin_email = "admin@insighted.demo"
+        if db.query(User).filter(func.lower(User.email) == admin_email).first() is None:
+            db.add(
+                User(
+                    email=admin_email,
+                    password_hash=hash_password("Admin@1234"),
+                    full_name="College Admin",
+                    role=Role.admin,
+                    is_active=True,
+                )
+            )
+            print(f"Created demo admin: {admin_email}")
+
         # 2. Demo Student User
         student_email = "aarav@insighted.demo"
         student_roll = "23E51A0599"
@@ -54,6 +85,7 @@ def seed() -> None:
                 email=student_email,
                 password_hash=hash_password("Demo@1234"),
                 full_name="Aarav Sharma",
+                email_verified=True,
                 role=Role.student,
                 is_active=True,
             )

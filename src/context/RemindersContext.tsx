@@ -52,10 +52,14 @@ const RemindersContext = createContext<RemindersContextType | undefined>(
   undefined
 );
 
-// Fallback constant for college mock year 2026
-const DEFAULT_TODAY_DATE = "2026-11-10";
+// Fixed value for server render only; replaced by the real date on mount.
+const SSR_PLACEHOLDER_DATE = "2026-01-01";
 
-const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+function localIsoDate(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
 export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -65,18 +69,26 @@ export const RemindersProvider: React.FC<{ children: React.ReactNode }> = ({
     USE_MOCK ? INITIAL_SEED_REMINDERS : []
   );
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_TODAY_DATE);
-  const [todayDate, setTodayDate] = useState<string>(DEFAULT_TODAY_DATE);
+  const [selectedDate, setSelectedDate] = useState<string>(SSR_PLACEHOLDER_DATE);
+  const [todayDate, setTodayDate] = useState<string>(SSR_PLACEHOLDER_DATE);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // Resolve client system date after mount to prevent SSR hydration mismatch
   useEffect(() => {
-    const now = new Date();
-    if (now.getFullYear() === 2026) {
-      setTodayDate(
-        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
-      );
-    }
+    let current = SSR_PLACEHOLDER_DATE;
+    const syncToday = () => {
+      const next = localIsoDate();
+      if (next === current) return;
+      const previous = current;
+      current = next;
+      setTodayDate(next);
+      // Follow the day change unless the student is looking at another date.
+      setSelectedDate((selected) => (selected === previous ? next : selected));
+    };
+    syncToday();
+    // A tab left open overnight should not keep yesterday as "today".
+    window.addEventListener("focus", syncToday);
+    return () => window.removeEventListener("focus", syncToday);
   }, []);
 
   // Load reminders from API (or localStorage mock) whenever auth state resolves

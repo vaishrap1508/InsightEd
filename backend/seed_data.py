@@ -4,7 +4,7 @@ Run from backend/:
     python seed_data.py
 """
 import random
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import func
 
@@ -12,10 +12,13 @@ from app import models  # noqa: F401
 from app.database import Base, SessionLocal, engine
 from app.models import (
     Attendance,
+    ClassAssignment,
     Enrollment,
     Faculty,
     Marks,
+    PlacementDrive,
     Reminder,
+    RosterEntry,
     ReminderCategory,
     Role,
     Student,
@@ -72,6 +75,9 @@ AARAV_RECORDS = {
         "th_held": 28, "th_att": 21, "lab_held": 0, "lab_att": 0,
     },
 }
+
+# Written around this day; seeding shifts them so the demo calendar starts today.
+REMINDERS_BASE_DATE = date(2026, 11, 10)
 
 AARAV_REMINDERS = [
     {
@@ -186,6 +192,74 @@ LAST_NAMES = [
 ]
 
 
+# Which demo faculty account teaches which subjects (to sections A, B and C)
+CLASS_TEACHERS = {
+    "faculty@insighted.demo": ["CS701", "CS702"],
+    "priya@insighted.demo": ["CS703", "CS704", "CS705", "HS701"],
+}
+
+
+# Made-up companies, so nobody mistakes them for real offers. "days" counts from the day of seeding.
+SAMPLE_DRIVES = [
+    {"company": "Sample Tech Ltd", "role": "Software Engineer", "package_lpa": 8.0, "min_cgpa": 7.0, "max_backlogs": 0, "days": 14},
+    {"company": "Sample Data Labs", "role": "Data Analyst", "package_lpa": 6.5, "min_cgpa": 6.5, "max_backlogs": 1, "days": 25},
+    {"company": "Sample Cloud Inc", "role": "Cloud Engineer", "package_lpa": 14.0, "min_cgpa": 9.0, "max_backlogs": 0, "days": 40},
+]
+
+
+def seed_roster(db) -> None:
+    """One listed student with no account, to show sign-up filling in the details."""
+    if db.query(RosterEntry).filter(RosterEntry.roll_no == "24E51A05Z9").first() is None:
+        db.add(
+            RosterEntry(
+                roll_no="24E51A05Z9",
+                email="24e51a05z9@insighted.demo",
+                branch="CSE",
+                section="B",
+                current_semester=5,
+                batch_year=2024,
+                cgpa=7.9,
+                credits_earned=82,
+                active_backlogs=0,
+            )
+        )
+
+
+def seed_drives(db) -> None:
+    for item in SAMPLE_DRIVES:
+        values = {k: v for k, v in item.items() if k != "days"}
+        drive = db.query(PlacementDrive).filter(PlacementDrive.company == item["company"]).first()
+        if drive is None:
+            drive = PlacementDrive(**values)
+            db.add(drive)
+        drive.drive_date = date.today() + timedelta(days=item["days"])
+
+
+def seed_class_assignments(db, subject_map: dict[str, Subject]) -> None:
+    for email, codes in CLASS_TEACHERS.items():
+        teacher = db.query(User).filter(func.lower(User.email) == email).first()
+        if teacher is None or teacher.faculty is None:
+            continue
+        for code in codes:
+            for section in ("A", "B", "C"):
+                exists = (
+                    db.query(ClassAssignment)
+                    .filter(
+                        ClassAssignment.subject_id == subject_map[code].id,
+                        ClassAssignment.section == section,
+                    )
+                    .first()
+                )
+                if exists is None:
+                    db.add(
+                        ClassAssignment(
+                            faculty_id=teacher.faculty.id,
+                            subject_id=subject_map[code].id,
+                            section=section,
+                        )
+                    )
+
+
 def seed_all() -> None:
     random.seed(42)
     Base.metadata.create_all(bind=engine)
@@ -208,6 +282,10 @@ def seed_all() -> None:
                 subj.has_lab = item["has_lab"]
             subject_map[subj.code] = subj
 
+        seed_class_assignments(db, subject_map)
+        seed_drives(db)
+        seed_roster(db)
+
         # 2. Locate demo faculty & Aarav Sharma
         faculty_user = (
             db.query(User).filter(func.lower(User.email) == "faculty@insighted.demo").first()
@@ -219,6 +297,7 @@ def seed_all() -> None:
         )
         if aarav_user and aarav_user.student:
             aarav = aarav_user.student
+            aarav_user.email_verified = True
             aarav.branch = "CSE"
             aarav.section = "C"
             aarav.current_semester = 7
@@ -292,13 +371,13 @@ def seed_all() -> None:
                     enr.attendance.lab_attended = rec["lab_att"]
 
             # Seed Aarav's calendar reminders idempotently
+            shift: timedelta = date.today() - REMINDERS_BASE_DATE
             for rem in AARAV_REMINDERS:
                 exists = (
                     db.query(Reminder)
                     .filter(
                         Reminder.user_id == aarav_user.id,
                         Reminder.title == rem["title"],
-                        Reminder.date == rem["date"],
                     )
                     .first()
                 )
@@ -309,7 +388,7 @@ def seed_all() -> None:
                             user_id=aarav_user.id,
                             title=rem["title"],
                             category=rem["category"],
-                            date=rem["date"],
+                            date=rem["date"] + shift,
                             start_time=rem["start_time"],
                             end_time=rem["end_time"],
                             subject_id=subj_id,
@@ -318,6 +397,9 @@ def seed_all() -> None:
                             done=rem["done"],
                         )
                     )
+                else:
+                    exists.date = rem["date"] + shift
+                    exists.done = rem["done"]
 
         # 3. Seed 200 synthetic students (23E51A0600 .. 23E51A0799)
         shared_student_hash = hash_password("Student@1234")
